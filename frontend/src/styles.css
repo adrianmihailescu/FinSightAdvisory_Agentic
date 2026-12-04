@@ -142,6 +142,31 @@ tbody tr:last-child td { border-bottom: 0; }
 .csv-import-notice > .button { margin-left: auto; }
 .csv-import-notice.is-refreshing { border-color: #cde4f2; color: #386e91; background: #eff8fd; }
 .csv-import-notice.is-warning { border-color: #efd6b4; color: #87592b; background: #fff8ed; }
+.overview-title-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.csv-dialog-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: #152b3c80; backdrop-filter: blur(4px); }
+.csv-import-dialog { width: min(590px, 100%); max-height: min(88vh, 760px); overflow-y: auto; border: 1px solid #d7e8f3; border-radius: 16px; color: #2b4357; background: #fff; box-shadow: 0 24px 80px #102e4433; }
+.csv-dialog-header { display: grid; grid-template-columns: 42px minmax(0, 1fr) 30px; align-items: start; gap: 12px; padding: 20px 22px 16px; border-bottom: 1px solid #e8f1f7; }
+.csv-dialog-icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 12px; color: #438fc2; background: #eaf5fc; }
+.csv-dialog-header h2 { margin: 0 0 5px; color: #233b50; font-size: 19px; }
+.csv-dialog-header p { margin: 0; color: #71889a; font-size: 13px; line-height: 1.4; }
+.csv-dialog-close { width: 30px; height: 30px; border: 0; border-radius: 7px; color: #6d8496; background: transparent; font-size: 23px; line-height: 1; }
+.csv-dialog-close:hover { color: #315d7b; background: #f0f7fb; }
+.csv-dialog-body { display: grid; gap: 14px; padding: 18px 22px; }
+.csv-dialog-body > p { margin: 0; color: #526e82; font-size: 14px; line-height: 1.55; }
+.csv-schema-card { padding: 14px; border: 1px solid #dcecf6; border-radius: 10px; background: #f6fbfe; }
+.csv-schema-card > strong, .csv-replace-note > strong { display: block; margin-bottom: 9px; color: #385e78; font-size: 13px; }
+.csv-schema-card pre { overflow-x: auto; margin: 0 0 10px; padding: 10px 11px; border: 1px solid #e0edf5; border-radius: 7px; color: #2b5979; background: #fff; font: 13px/1.6 Consolas, monospace; }
+.csv-schema-card ul { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; margin: 0; padding: 0; list-style: none; color: #58758a; font-size: 13px; }
+.csv-schema-card li b { color: #315d7b; }
+.csv-replace-note { padding: 12px 14px; border: 1px solid #f0e2c6; border-radius: 9px; background: #fffaf1; }
+.csv-replace-note > strong { color: #806633; }
+.csv-replace-note > span { display: block; color: #806f4c; font-size: 13px; line-height: 1.5; }
+.csv-replace-note code { padding: 1px 4px; border-radius: 4px; color: #5b614f; background: #f6eddb; font-size: 11px; }
+.csv-file-picker { display: flex; min-width: 0; align-items: center; gap: 11px; }
+.csv-file-picker > span { overflow: hidden; color: #607c90; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.csv-dialog-error { margin: 0; padding: 9px 11px; border: 1px solid #f0ced2; border-radius: 7px; color: #a63d4c; background: #fff3f4; font-size: 13px; }
+.csv-dialog-footer { display: flex; justify-content: flex-end; gap: 9px; padding: 14px 22px 20px; border-top: 1px solid #e8f1f7; }
+.csv-dialog-footer .button { min-height: 39px; font-size: 12px; }
 
 /* Market Explorer */
 .market-layout { display: grid; grid-template-columns: minmax(250px, .72fr) minmax(0, 1.8fr); gap: 15px; align-items: start; }
@@ -251,7 +276,8 @@ tbody tr:last-child td { border-bottom: 0; }
   .topbar-actions { gap: 12px; }
   .market-status { display: none; }
   .page-content { padding: 25px 16px; }
-  .page-title { align-items: flex-start; }
+  .page-title { flex-wrap: wrap; align-items: flex-start; }
+  .overview-title-actions { width: 100%; justify-content: flex-start; }
   .page-title h1 { font-size: 21px; }
   .page-title p { max-width: 400px; line-height: 1.45; }
   .page-title > .button { flex-shrink: 0; }
@@ -269,6 +295,15 @@ tbody tr:last-child td { border-bottom: 0; }
   .market-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .market-result { min-width: 0; }
   .analytics-metrics { gap: 9px; }
+}
+@media (max-width: 480px) {
+  .csv-dialog-backdrop { padding: 10px; }
+  .csv-import-dialog { max-height: 94vh; border-radius: 12px; }
+  .csv-dialog-header { gap: 9px; padding: 16px 15px 13px; }
+  .csv-dialog-body { gap: 11px; padding: 14px 15px; }
+  .csv-schema-card ul { grid-template-columns: 1fr; }
+  .csv-dialog-footer { padding: 12px 15px 15px; }
+  .csv-dialog-footer .button { flex: 1; padding: 0 8px; font-size: 11px; }
 }
 @media (max-width: 480px) {
   .topbar-actions { gap: 9px; }
@@ -762,6 +797,26 @@ td { font-size: 13px; }
 :root[data-theme="dark"] .csv-import-notice { color: #a5e0bf; background: #1d342a; border-color: #365b48; }
 :root[data-theme="dark"] .csv-import-notice.is-refreshing { color: #a9d8f4; background: #1a3040; border-color: #34566d; }
 :root[data-theme="dark"] .csv-import-notice.is-warning { color: #edc38e; background: #382f22; border-color: #5e4d32; }
+:root[data-theme="dark"] .csv-import-dialog { color: #c7d7e2; background: #172633; border-color: #30495c; }
+:root[data-theme="dark"] .csv-dialog-header { border-bottom-color: #2b4050; }
+:root[data-theme="dark"] .csv-dialog-icon { color: #a9d8f4; background: #1d3546; }
+:root[data-theme="dark"] .csv-dialog-header h2 { color: #e0ebf2; }
+:root[data-theme="dark"] .csv-dialog-header p,
+:root[data-theme="dark"] .csv-dialog-body > p { color: #a7bdcc; }
+:root[data-theme="dark"] .csv-dialog-close { color: #a9bdcb; }
+:root[data-theme="dark"] .csv-dialog-close:hover { color: #d3ecfb; background: #243b4c; }
+:root[data-theme="dark"] .csv-schema-card { background: #1b2e3b; border-color: #334d5f; }
+:root[data-theme="dark"] .csv-schema-card > strong { color: #b7d8ec; }
+:root[data-theme="dark"] .csv-schema-card pre { color: #c8e8f8; background: #14232e; border-color: #30495c; }
+:root[data-theme="dark"] .csv-schema-card ul,
+:root[data-theme="dark"] .csv-file-picker > span { color: #a7bdcc; }
+:root[data-theme="dark"] .csv-schema-card li b { color: #d0e7f5; }
+:root[data-theme="dark"] .csv-replace-note { background: #382f22; border-color: #5e4d32; }
+:root[data-theme="dark"] .csv-replace-note > strong { color: #edc38e; }
+:root[data-theme="dark"] .csv-replace-note > span { color: #d8c194; }
+:root[data-theme="dark"] .csv-replace-note code { color: #efd9aa; background: #493c2a; }
+:root[data-theme="dark"] .csv-dialog-error { color: #ffadb4; background: #38252d; border-color: #62414b; }
+:root[data-theme="dark"] .csv-dialog-footer { border-top-color: #2b4050; }
 :root[data-theme="dark"] .metric-top > i,
 :root[data-theme="dark"] .ticker-icon,
 :root[data-theme="dark"] .ticker-1,

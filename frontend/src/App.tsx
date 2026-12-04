@@ -46,7 +46,11 @@ export default function App() {
   const [portfolioRefreshing, setPortfolioRefreshing] = useState(false);
   const [csvRefreshFailed, setCsvRefreshFailed] = useState(false);
   const [csvImportMessage, setCsvImportMessage] = useState("");
+  const [csvDialogOpen, setCsvDialogOpen] = useState(false);
+  const [selectedCsvFile, setSelectedCsvFile] = useState<File | null>(null);
+  const [csvDialogError, setCsvDialogError] = useState("");
   const csvFileInput = useRef<HTMLInputElement>(null);
+  const csvChooseButton = useRef<HTMLButtonElement>(null);
   const portfolioRequestVersion = useRef(0);
 
   useEffect(() => {
@@ -57,6 +61,10 @@ export default function App() {
       console.warn("Could not save the theme preference.", cause);
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    if (csvDialogOpen) csvChooseButton.current?.focus();
+  }, [csvDialogOpen]);
 
   useEffect(() => {
     const requestVersion = portfolioRequestVersion.current;
@@ -133,18 +141,16 @@ export default function App() {
   }
 
   async function importPortfolioCsv(file: File) {
-    if (!window.confirm(`Import ${file.name} and replace the file configured by PORTFOLIO_CSV_PATH?`)) return;
     setCsvUploading(true);
     setError("");
-    setCsvImportMessage("");
-    setCsvRefreshFailed(false);
+    setCsvDialogError("");
     let importedHoldings: number | null = null;
     try {
       const result = await api.importPortfolioCsv(file);
       importedHoldings = result.imported_holdings;
     } catch (cause) {
       const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
-      setError(timedOut
+      setCsvDialogError(timedOut
         ? "CSV import timed out: the FinSight API did not respond. Restart FastAPI and try again."
         : cause instanceof Error ? cause.message : "Could not import this portfolio CSV.");
     } finally {
@@ -152,7 +158,22 @@ export default function App() {
     }
     if (importedHoldings === null) return;
 
+    setCsvDialogOpen(false);
+    setSelectedCsvFile(null);
     await refreshPortfolio(importedHoldings);
+  }
+
+  function openCsvImportDialog() {
+    setSelectedCsvFile(null);
+    setCsvDialogError("");
+    setCsvDialogOpen(true);
+  }
+
+  function closeCsvImportDialog() {
+    if (csvUploading) return;
+    setCsvDialogOpen(false);
+    setSelectedCsvFile(null);
+    setCsvDialogError("");
   }
 
   return (
@@ -183,19 +204,33 @@ export default function App() {
         <header className="topbar">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button>
           <div className="breadcrumb">Workspace <span>/</span> <strong>{view}</strong></div>
-          <div className="topbar-actions"><div className="market-status"><span /> Markets open</div><input ref={csvFileInput} type="file" accept=".csv,text/csv" hidden onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void importPortfolioCsv(file); }} /><button className="button button-outline csv-import-button" type="button" disabled={csvUploading || portfolioRefreshing} title="Upload and validate a CSV, then replace the configured portfolio CSV" onClick={() => csvFileInput.current?.click()}><Upload size={15} />{csvUploading ? "Uploading…" : portfolioRefreshing ? "Refreshing…" : "Import CSV"}</button><button className="icon-button theme-toggle" type="button" aria-label={darkMode ? "Switch to light theme" : "Switch to dark theme"} aria-pressed={darkMode} title={darkMode ? "Switch to light theme" : "Switch to dark theme"} onClick={() => setDarkMode((enabled) => !enabled)}>{darkMode ? <Sun size={18} /> : <Moon size={18} />}</button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="top-avatar">AM</div></div>
+          <div className="topbar-actions">{!portfolio && <button className="button button-outline csv-import-button" type="button" disabled={csvUploading || portfolioRefreshing} onClick={openCsvImportDialog}><Upload size={15} />{csvUploading ? "Uploading…" : portfolioRefreshing ? "Refreshing…" : "Import CSV"}</button>}<div className="market-status"><span /> Markets open</div><button className="icon-button theme-toggle" type="button" aria-label={darkMode ? "Switch to light theme" : "Switch to dark theme"} aria-pressed={darkMode} title={darkMode ? "Switch to light theme" : "Switch to dark theme"} onClick={() => setDarkMode((enabled) => !enabled)}>{darkMode ? <Sun size={18} /> : <Moon size={18} />}</button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="top-avatar">AM</div></div>
         </header>
         {error && <div className="error-banner" role="alert">{error}<button onClick={() => setError("")}>Dismiss</button></div>}
         {csvImportMessage && <div className={`csv-import-notice${portfolioRefreshing ? " is-refreshing" : ""}${csvRefreshFailed ? " is-warning" : ""}`} role="status">{portfolioRefreshing && <span className="loader" aria-hidden="true" />}<span>{csvImportMessage}</span>{csvRefreshFailed && <button className="button button-outline" onClick={() => void refreshPortfolio()}>Retry price refresh</button>}</div>}
         {!portfolio ? pageLoading ? <PageLoading /> : <div className="loading-state"><div className="load-error"><CircleHelp size={22} /><strong>{csvImportMessage ? "CSV imported" : "We couldn't load your portfolio"}</strong><span>{error || csvImportMessage || "Check that the FinSight API is running, then refresh the page."}</span><button className="button button-outline" onClick={() => window.location.reload()}>Try again</button></div></div> : (
           <div className="page-content">
-            {view === "Overview" && <Overview portfolio={portfolio} analytics={analytics} watchlist={watchlist} onNavigate={setView} onToggleWatch={toggleWatch} onSaveHolding={saveHolding} onRemoveHolding={removeHolding} />}
+            {view === "Overview" && <Overview portfolio={portfolio} analytics={analytics} watchlist={watchlist} onNavigate={setView} onToggleWatch={toggleWatch} onSaveHolding={saveHolding} onRemoveHolding={removeHolding} onImportCsv={openCsvImportDialog} csvImportBusy={csvUploading || portfolioRefreshing} />}
             {view === "Markets" && <Markets watchlist={watchlist} onToggleWatch={toggleWatch} />}
             {view === "Analytics" && <AnalyticsView analytics={analytics} />}
             {view === "Simulator" && <Simulator />}
             {view === "Reports" && <Reports portfolio={portfolio} />}
           </div>
         )}
+        {csvDialogOpen && <div className="csv-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCsvImportDialog(); }} onKeyDown={(event) => { if (event.key === "Escape") closeCsvImportDialog(); }}>
+          <section className="csv-import-dialog" role="dialog" aria-modal="true" aria-labelledby="csv-dialog-title" aria-describedby="csv-dialog-description">
+            <header className="csv-dialog-header"><div className="csv-dialog-icon"><Upload size={20} /></div><div><h2 id="csv-dialog-title">Import portfolio CSV</h2><p id="csv-dialog-description">Replace your holdings file and refresh your portfolio view.</p></div><button className="csv-dialog-close" type="button" aria-label="Close import dialog" onClick={closeCsvImportDialog} disabled={csvUploading}>×</button></header>
+            <div className="csv-dialog-body">
+              <p>This file supplies your positions, not current prices. After import, FinSight requests the latest available market prices and recalculates portfolio value, profit/loss, allocation, and performance. Price data may be delayed; this is not a streaming feed.</p>
+              <div className="csv-schema-card"><strong>CSV structure</strong><pre>symbol,name,quantity,average_cost{"\n"}AAPL,"Apple Inc.",10,180.25</pre><ul><li><b>symbol</b>: ticker, such as AAPL</li><li><b>name</b>: optional display name</li><li><b>quantity</b>: number of shares</li><li><b>average_cost</b>: purchase cost per share (USD)</li></ul></div>
+              <div className="csv-replace-note"><strong>What happens to the file?</strong><span>After validation, this replaces the CSV at the backend's <code>PORTFOLIO_CSV_PATH</code>. It does not merge with MongoDB holdings. Keep a backup if you may need the previous file.</span></div>
+              <input ref={csvFileInput} type="file" accept=".csv,text/csv" hidden onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) { setSelectedCsvFile(file); setCsvDialogError(""); } }} />
+              <div className="csv-file-picker"><button ref={csvChooseButton} className="button button-outline" type="button" onClick={() => csvFileInput.current?.click()} disabled={csvUploading}><Upload size={15} />Choose CSV file</button><span>{selectedCsvFile ? selectedCsvFile.name : "UTF-8 .csv file · maximum 1 MB"}</span></div>
+              {csvDialogError && <p className="csv-dialog-error" role="alert">{csvDialogError}</p>}
+            </div>
+            <footer className="csv-dialog-footer"><button className="button button-outline" type="button" onClick={closeCsvImportDialog} disabled={csvUploading}>Cancel</button><button className="button button-primary" type="button" onClick={() => { if (selectedCsvFile) void importPortfolioCsv(selectedCsvFile); }} disabled={!selectedCsvFile || csvUploading}><Upload size={15} />{csvUploading ? "Uploading…" : "Import and replace CSV"}</button></footer>
+          </section>
+        </div>}
         <footer className="app-footer"><span>FinSight AI <span className="footer-dot">•</span> Portfolio intelligence</span><span>Market data may be delayed. For informational purposes only.</span></footer>
       </main>
     </div>
@@ -212,11 +247,12 @@ function FeatureTabs({ label, items }: { label: string; items: { title: string; 
   </nav>;
 }
 
-function Overview({ portfolio, analytics, watchlist, onNavigate, onToggleWatch, onSaveHolding, onRemoveHolding }: {
+function Overview({ portfolio, analytics, watchlist, onNavigate, onToggleWatch, onSaveHolding, onRemoveHolding, onImportCsv, csvImportBusy }: {
   portfolio: Portfolio; analytics: Analytics | null; watchlist: string[];
   onNavigate: (view: View) => void; onToggleWatch: (symbol: string) => void;
   onSaveHolding: (holding: PortfolioHoldingInput) => Promise<void>;
   onRemoveHolding: (symbol: string) => Promise<void>;
+  onImportCsv: () => void; csvImportBusy: boolean;
 }) {
   const [period, setPeriod] = useState("1Y");
   const [showHoldingForm, setShowHoldingForm] = useState(false);
@@ -259,7 +295,7 @@ function Overview({ portfolio, analytics, watchlist, onNavigate, onToggleWatch, 
   }
 
   return <>
-    <PageTitle eyebrow={todayLabel} title="Good morning, Adrian" description="Here's what's happening with your portfolio today." action={<button className="button button-outline" onClick={() => onNavigate("Reports")}><Download size={16} /> Export report</button>} />
+    <PageTitle eyebrow={todayLabel} title="Good morning, Adrian" description="Here's what's happening with your portfolio today." action={<div className="overview-title-actions"><button className="button button-outline" onClick={onImportCsv} disabled={csvImportBusy}><Upload size={15} />{csvImportBusy ? "Updating…" : "Import CSV"}</button><button className="button button-outline" onClick={() => onNavigate("Reports")}><Download size={16} /> Export report</button></div>} />
     <FeatureTabs label="Portfolio dashboard sections" items={[
       { title: "At a glance", target: "portfolio-summary" },
       { title: "Performance", target: "portfolio-performance" },
