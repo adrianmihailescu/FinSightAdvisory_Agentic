@@ -90,7 +90,23 @@ async def import_portfolio_csv(file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=422, detail="The CSV must contain at least one valid holding.")
 
     target = Path(PORTFOLIO_CSV_PATH).expanduser()
+    try:
+        unchanged = (
+            target.is_file()
+            and target.stat().st_size == len(content)
+            and target.read_bytes() == content
+        )
+    except OSError as error:
+        reason = error.strerror or type(error).__name__
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not inspect the configured portfolio CSV: {reason}.",
+        ) from error
+    if unchanged:
+        return {"imported_holdings": len(holdings), "unchanged": True}
+
     temporary_path: Path | None = None
+    save_stage = "write the temporary CSV"
     try:
         with tempfile.NamedTemporaryFile(
             mode="wb",
@@ -103,18 +119,20 @@ async def import_portfolio_csv(file: UploadFile = File(...)) -> dict:
             temporary_file.write(content)
             temporary_file.flush()
             os.fsync(temporary_file.fileno())
+        save_stage = "replace the configured portfolio CSV"
         os.replace(temporary_path, target)
         temporary_path = None
     except OSError as error:
+        reason = error.strerror or type(error).__name__
         raise HTTPException(
             status_code=500,
-            detail="Could not save the uploaded CSV to the configured portfolio path.",
+            detail=f"Could not {save_stage}: {reason}. Check backend write access and close any app using the CSV.",
         ) from error
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
 
-    return {"imported_holdings": len(holdings)}
+    return {"imported_holdings": len(holdings), "unchanged": False}
 
 
 def _portfolio_for_report() -> dict:

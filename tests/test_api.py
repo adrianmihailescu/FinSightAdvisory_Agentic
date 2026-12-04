@@ -93,8 +93,28 @@ def test_portfolio_csv_upload_validates_before_replacing_target(monkeypatch, tmp
     )
 
     assert imported.status_code == 200
-    assert imported.json() == {"imported_holdings": 2}
+    assert imported.json() == {"imported_holdings": 2, "unchanged": False}
     assert target.read_text(encoding="utf-8").startswith("symbol,name,quantity")
+
+
+def test_portfolio_csv_upload_skips_replacing_identical_target(monkeypatch, tmp_path):
+    content = b"symbol,quantity,average_cost\nABC,2,10\n"
+    target = tmp_path / "portfolio.csv"
+    target.write_bytes(content)
+    monkeypatch.setattr("app.main.PORTFOLIO_CSV_PATH", str(target))
+
+    def fail_replace(source, destination):
+        raise AssertionError("identical CSV should not be replaced")
+
+    monkeypatch.setattr("app.main.os.replace", fail_replace)
+    response = client.post(
+        "/api/portfolio/import-csv",
+        files={"file": ("holdings.csv", content, "text/csv")},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"imported_holdings": 1, "unchanged": True}
+    assert target.read_bytes() == content
 
 
 def test_portfolio_csv_upload_requires_configured_path(monkeypatch):
@@ -106,6 +126,30 @@ def test_portfolio_csv_upload_requires_configured_path(monkeypatch):
 
     assert response.status_code == 409
     assert "PORTFOLIO_CSV_PATH" in response.json()["detail"]
+
+
+def test_portfolio_csv_upload_reports_filesystem_replace_error(monkeypatch, tmp_path):
+    target = tmp_path / "portfolio.csv"
+    monkeypatch.setattr("app.main.PORTFOLIO_CSV_PATH", str(target))
+
+    def fail_replace(source, destination):
+        raise PermissionError(13, "File is locked")
+
+    monkeypatch.setattr("app.main.os.replace", fail_replace)
+    response = client.post(
+        "/api/portfolio/import-csv",
+        files={
+            "file": (
+                "holdings.csv",
+                b"symbol,quantity,average_cost\nABC,2,10\n",
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 500
+    assert "replace the configured portfolio CSV" in response.json()["detail"]
+    assert "File is locked" in response.json()["detail"]
 
 
 def test_simulation_endpoint_validates_inputs():

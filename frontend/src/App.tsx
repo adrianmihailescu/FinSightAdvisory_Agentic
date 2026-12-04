@@ -109,7 +109,7 @@ export default function App() {
     setPortfolio(await api.portfolio());
   }
 
-  async function refreshPortfolio(importedHoldings?: number) {
+  async function refreshPortfolio(importedHoldings?: number, csvUnchanged = false) {
     const requestVersion = ++portfolioRequestVersion.current;
     setPageLoading(false);
     setError("");
@@ -117,7 +117,9 @@ export default function App() {
     setCsvRefreshFailed(false);
     setCsvImportMessage(importedHoldings === undefined
       ? "Fetching latest available prices…"
-      : `Imported ${importedHoldings} holdings. Fetching latest available prices…`);
+      : csvUnchanged
+        ? `CSV already matches the configured file (${importedHoldings} holdings). Fetching latest available prices…`
+        : `Imported ${importedHoldings} holdings. Fetching latest available prices…`);
     try {
       const updatedPortfolio = await api.portfolio();
       if (requestVersion !== portfolioRequestVersion.current) return;
@@ -130,7 +132,9 @@ export default function App() {
         setCsvRefreshFailed(true);
         setCsvImportMessage(importedHoldings === undefined
           ? "Live price refresh failed. Existing dashboard values may be stale."
-          : "CSV was saved, but live prices could not be refreshed. Existing dashboard values may be stale.");
+          : csvUnchanged
+            ? "CSV already matches the configured file, but live prices could not be refreshed. Existing dashboard values may be stale."
+            : "CSV was saved, but live prices could not be refreshed. Existing dashboard values may be stale.");
         setError(timedOut
           ? "Live portfolio refresh timed out. Check the market-data provider and try again."
           : cause instanceof Error ? cause.message : "Could not refresh the portfolio.");
@@ -145,9 +149,11 @@ export default function App() {
     setError("");
     setCsvDialogError("");
     let importedHoldings: number | null = null;
+    let csvUnchanged = false;
     try {
       const result = await api.importPortfolioCsv(file);
       importedHoldings = result.imported_holdings;
+      csvUnchanged = result.unchanged;
     } catch (cause) {
       const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
       setCsvDialogError(timedOut
@@ -160,7 +166,7 @@ export default function App() {
 
     setCsvDialogOpen(false);
     setSelectedCsvFile(null);
-    await refreshPortfolio(importedHoldings);
+    await refreshPortfolio(importedHoldings, csvUnchanged);
   }
 
   function openCsvImportDialog() {
@@ -223,9 +229,10 @@ export default function App() {
             <div className="csv-dialog-body">
               <p>This file supplies your positions, not current prices. After import, FinSight requests the latest available market prices and recalculates portfolio value, profit/loss, allocation, and performance. Price data may be delayed; this is not a streaming feed.</p>
               <div className="csv-schema-card"><strong>CSV structure</strong><pre>symbol,name,quantity,average_cost{"\n"}AAPL,"Apple Inc.",10,180.25</pre><ul><li><b>symbol</b>: ticker, such as AAPL</li><li><b>name</b>: optional display name</li><li><b>quantity</b>: number of shares</li><li><b>average_cost</b>: purchase cost per share (USD)</li></ul></div>
-              <div className="csv-replace-note"><strong>What happens to the file?</strong><span>After validation, this replaces the CSV at the backend's <code>PORTFOLIO_CSV_PATH</code>. It does not merge with MongoDB holdings. Keep a backup if you may need the previous file.</span></div>
+              <div className="csv-replace-note"><strong>What happens to the file?</strong><span>After validation, a different CSV replaces the file at the backend's <code>PORTFOLIO_CSV_PATH</code>. If its contents already match, the file is left untouched. It does not merge with MongoDB holdings. Keep a backup if you may need the previous file.</span></div>
               <input ref={csvFileInput} type="file" accept=".csv,text/csv" hidden onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) { setSelectedCsvFile(file); setCsvDialogError(""); } }} />
               <div className="csv-file-picker"><button ref={csvChooseButton} className="button button-outline" type="button" onClick={() => csvFileInput.current?.click()} disabled={csvUploading}><Upload size={15} />Choose CSV file</button><span>{selectedCsvFile ? selectedCsvFile.name : "UTF-8 .csv file · maximum 1 MB"}</span></div>
+              {csvUploading && <div className="csv-upload-progress" role="status" aria-live="polite" aria-atomic="true"><span className="loader" aria-hidden="true" /><span>Uploading and validating your CSV… Please wait.</span></div>}
               {csvDialogError && <p className="csv-dialog-error" role="alert">{csvDialogError}</p>}
             </div>
             <footer className="csv-dialog-footer"><button className="button button-outline" type="button" onClick={closeCsvImportDialog} disabled={csvUploading}>Cancel</button><button className="button button-primary" type="button" onClick={() => { if (selectedCsvFile) void importPortfolioCsv(selectedCsvFile); }} disabled={!selectedCsvFile || csvUploading}><Upload size={15} />{csvUploading ? "Uploading…" : "Import and replace CSV"}</button></footer>

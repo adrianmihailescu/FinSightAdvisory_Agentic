@@ -21,7 +21,7 @@ export const api = {
   importPortfolioCsv: (file: File) => {
     const body = new FormData();
     body.append("file", file);
-    return request<{ imported_holdings: number }>("/api/portfolio/import-csv", {
+    return request<{ imported_holdings: number; unchanged: boolean }>("/api/portfolio/import-csv", {
       method: "POST",
       body,
       signal: AbortSignal.timeout(15_000),
