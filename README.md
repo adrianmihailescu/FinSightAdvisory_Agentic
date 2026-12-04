@@ -30,13 +30,22 @@ The Vite development server proxies `/api` requests to FastAPI. Set `VITE_API_UR
 
 ### MongoDB
 
-Run `docker compose up -d mongo` to persist watchlists in MongoDB. Without `MONGODB_URI`, watchlists use an in-memory development store and are lost when the API restarts.
+Run `docker compose up -d mongo` to persist watchlists and manually entered portfolio holdings in MongoDB. Without `MONGODB_URI`, both use in-memory development stores and are lost when the API restarts.
 
 ## Market data sources
 
-The default `MARKET_DATA_SOURCE=yahoo` connects dashboard valuations, portfolio history, search quotes, and the Market Explorer to Yahoo Finance through the community `yfinance` library; no API key is required. Set `MARKET_DATA_SOURCE=stooq` or `MARKET_DATA_SOURCE=alpha_vantage` to use another price source. Alpha Vantage requires `ALPHA_VANTAGE_API_KEY`; Yahoo Finance and Stooq may delay, change, or limit access. If a provider is unavailable, the UI labels any illustrative fallback. FRED is for macroeconomic series (not stock quotes), exposed through `/api/market/economic/{series_id}` and requires `FRED_API_KEY`.
+Portfolio prices use `MARKET_DATA_SOURCE`. If it is unset, the app selects Alpha Vantage when `ALPHA_VANTAGE_API_KEY` is configured, otherwise Yahoo Finance through `yfinance`. You can explicitly set it to `yahoo`, `stooq`, or `alpha_vantage`. FRED is for macroeconomic series (not stock quotes), exposed through `/api/market/economic/{series_id}` and requires `FRED_API_KEY`. Market providers supply prices, not your personal share quantities or purchase costs.
 
-The starter portfolio still uses example holdings, share counts, and cost basis. Provider prices update their displayed valuation, but do not represent your actual account or investment return. Add your own holdings before relying on portfolio totals.
+The Overview page's **Add holding** form saves actual symbols, quantities, and average costs to MongoDB (or the in-memory development store) when no CSV path is configured. To use a broker export, set `PORTFOLIO_CSV_PATH` in `.env` (relative paths are resolved from the backend working directory), then use **Import CSV** in the app header to upload and replace that file. The upload is validated before replacement; it must contain `symbol`, `quantity`, and `average_cost` columns, while `name` is optional. Duplicate symbol rows are combined using a quantity-weighted average cost. While a CSV path is configured, it remains the portfolio source and manual edits are disabled. Example CSV:
+
+```csv
+symbol,name,quantity,average_cost
+AAPL,Apple Inc.,10,180.25
+```
+
+After a successful import, the dashboard reloads portfolio prices and recalculates value, profit/loss, allocation, and performance without a page reload. It shows the price provider and latest available data date; providers may be delayed and this is not a streaming quote feed. Risk metrics remain labeled as sample data.
+
+If there are no saved/manual positions or CSV, the dashboard invites you to add holdings instead of showing invented positions. If the selected price provider fails, the portfolio tries other configured live providers and only returns an error if none can price every holding; it never substitutes illustrative prices. Analytics risk metrics remain labeled as sample data until they are connected to the portfolio's historical returns.
 
 Set credentials in `.env`; never commit real keys.
 
@@ -46,6 +55,7 @@ Set credentials in `.env`; never commit real keys.
 - Searchable symbol list, historical price chart, normalized asset comparisons, source selection, and MongoDB watchlists.
 - Annualized volatility, standard deviation, Sharpe ratio, correlation, and maximum drawdown.
 - Recurring-contribution compound-growth scenarios, historical contribution backtests, and downloadable portfolio CSV/PDF reports.
+- Light and dark appearance themes, with the selected preference saved in the browser.
 - A small supervisor/workflow scaffold demonstrating how market, portfolio, risk, simulation, and reporting agents can compose deterministic tools. It does not call an LLM or make autonomous investment decisions.
 
 ## Where to find each feature
@@ -54,7 +64,7 @@ The left navigation describes each area. Each page also has blue section shortcu
 
 | Navigation | What you'll find | Frontend | API and implementation |
 | --- | --- | --- | --- |
-| Overview | Portfolio value, profit/loss, performance chart, allocation, and holdings | `Overview` in `frontend/src/App.tsx` | `/api/portfolio`; `app/tools/portfolio_tools.py` |
+| Overview | Portfolio value, profit/loss, performance chart, allocation, and editable holdings | `Overview` in `frontend/src/App.tsx` | `/api/portfolio`, `/api/portfolio/holdings`; `app/tools/portfolio_tools.py` |
 | Markets | Symbol search, quotes, history, comparisons, and watchlist | `Markets` in `frontend/src/App.tsx` | `/api/market/search`, `/api/market/{symbol}/history`, `/api/market/compare`, `/api/watchlist`; `app/tools/market_data.py` |
 | Analytics | Volatility, standard deviation, Sharpe ratio, drawdown, and correlations | `AnalyticsView` in `frontend/src/App.tsx` | `/api/analytics`; `app/tools/risk_tools.py` and `app/services/financial_calculations.py` |
 | Simulator | Compound-growth projections and historical contribution backtests | `Simulator` in `frontend/src/App.tsx` | `/api/simulate`, `/api/backtest`; `app/tools/simulation_tools.py` |

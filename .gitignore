@@ -2,6 +2,7 @@
 __pycache__/
 .pytest_cache/
 .env
+portfolio.csv
 node_modules/
 frontend/dist/
 *.tsbuildinfo

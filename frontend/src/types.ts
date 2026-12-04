@@ -11,6 +11,12 @@ export type Holding = {
   weight: number;
 };
 
+export type PortfolioHoldingInput = {
+  symbol: string;
+  quantity: number;
+  average_cost: number;
+};
+
 export type Portfolio = {
   currency: string;
   total_value: number;
@@ -22,6 +28,7 @@ export type Portfolio = {
   allocation: { symbol: string; name: string; value: number; weight: number }[];
   performance: { period: string; return_pct: number }[];
   history_by_period: Record<string, { date: string; value: number }[]>;
+  holdings_editable: boolean;
   is_demo: boolean;
   holdings_are_demo: boolean;
   prices_are_demo: boolean;

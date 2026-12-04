@@ -59,7 +59,12 @@ def history(symbol: str, source: str = "yahoo", months: int = 12) -> dict:
             payload = response.json()
             series = payload.get("Time Series (Daily)")
             if not series:
-                raise ValueError(payload.get("Note") or payload.get("Error Message") or "No Alpha Vantage price series returned.")
+                raise ValueError(
+                    payload.get("Note")
+                    or payload.get("Error Message")
+                    or payload.get("Information")
+                    or "No Alpha Vantage price series returned."
+                )
             rows = sorted(series.items())[-months * 22:]
             return {"symbol": symbol.upper(), "source": "Alpha Vantage", "is_demo": False, "prices": [{"date": day, "close": float(values["4. close"])} for day, values in rows]}
 

@@ -1,15 +1,15 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BriefcaseBusiness,
   ChevronDown, CircleHelp, Download, FileChartColumnIncreasing, LayoutDashboard,
-  LineChart, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, Wallet,
+  LineChart, Menu, Moon, Plus, Search, Settings2, ShieldCheck, Sparkles, Sun, Trash2, Upload, Wallet,
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, Cell, Line, LineChart as RechartsLineChart,
   Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { api } from "./api";
-import type { Analytics, MarketSymbol, Portfolio, PriceHistory } from "./types";
+import type { Analytics, MarketSymbol, Portfolio, PortfolioHoldingInput, PriceHistory } from "./types";
 
 type View = "Overview" | "Markets" | "Analytics" | "Simulator" | "Reports";
 const navItems: { name: View; icon: typeof LayoutDashboard; description: string }[] = [
@@ -24,23 +24,58 @@ const formatMoney = (value: number) => new Intl.NumberFormat("en-US", { style: "
 const formatPreciseMoney = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
 const todayLabel = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date()).toUpperCase();
 
+function getInitialDarkMode() {
+  try {
+    return window.localStorage.getItem("finsight-theme") === "dark";
+  } catch (cause) {
+    console.warn("Could not read the saved theme preference.", cause);
+    return false;
+  }
+}
+
 export default function App() {
   const [view, setView] = useState<View>("Overview");
+  const [darkMode, setDarkMode] = useState(getInitialDarkMode);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [pageLoading, setPageLoading] = useState(true);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  const [csvUploading, setCsvUploading] = useState(false);
+  const [portfolioRefreshing, setPortfolioRefreshing] = useState(false);
+  const [csvRefreshFailed, setCsvRefreshFailed] = useState(false);
+  const [csvImportMessage, setCsvImportMessage] = useState("");
+  const csvFileInput = useRef<HTMLInputElement>(null);
+  const portfolioRequestVersion = useRef(0);
 
   useEffect(() => {
-    Promise.all([api.portfolio(), api.analytics()])
-      .then(([portfolioData, analyticsData]) => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    try {
+      window.localStorage.setItem("finsight-theme", darkMode ? "dark" : "light");
+    } catch (cause) {
+      console.warn("Could not save the theme preference.", cause);
+    }
+  }, [darkMode]);
+
+  useEffect(() => {
+    const requestVersion = portfolioRequestVersion.current;
+    api.portfolio()
+      .then((portfolioData) => {
+        if (requestVersion !== portfolioRequestVersion.current) return;
         setPortfolio(portfolioData);
-        setAnalytics(analyticsData);
       })
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "The API could not be reached."))
-      .finally(() => setPageLoading(false));
+      .catch((cause: unknown) => {
+        if (requestVersion === portfolioRequestVersion.current) {
+          setError(cause instanceof Error ? cause.message : "The API could not be reached.");
+        }
+      })
+      .finally(() => {
+        if (requestVersion === portfolioRequestVersion.current) setPageLoading(false);
+      });
+    api.analytics()
+      .then(setAnalytics)
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Analytics are temporarily unavailable."));
     api.watchlist()
       .then((watchlistData) => setWatchlist(watchlistData.symbols))
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Watchlist is temporarily unavailable."));
@@ -56,12 +91,76 @@ export default function App() {
     }
   }
 
+  async function saveHolding(holding: PortfolioHoldingInput) {
+    await api.savePortfolioHolding(holding);
+    setPortfolio(await api.portfolio());
+  }
+
+  async function removeHolding(symbol: string) {
+    await api.deletePortfolioHolding(symbol);
+    setPortfolio(await api.portfolio());
+  }
+
+  async function refreshPortfolio(importedHoldings?: number) {
+    const requestVersion = ++portfolioRequestVersion.current;
+    setPageLoading(false);
+    setError("");
+    setPortfolioRefreshing(true);
+    setCsvRefreshFailed(false);
+    setCsvImportMessage(importedHoldings === undefined
+      ? "Fetching latest available prices…"
+      : `Imported ${importedHoldings} holdings. Fetching latest available prices…`);
+    try {
+      const updatedPortfolio = await api.portfolio();
+      if (requestVersion !== portfolioRequestVersion.current) return;
+      setPortfolio(updatedPortfolio);
+      const asOf = updatedPortfolio.price_as_of ? ` · data through ${updatedPortfolio.price_as_of}` : "";
+      setCsvImportMessage(`Portfolio updated · ${updatedPortfolio.holdings.length} holdings · ${updatedPortfolio.price_source}${asOf}.`);
+    } catch (cause) {
+      if (requestVersion === portfolioRequestVersion.current) {
+        const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
+        setCsvRefreshFailed(true);
+        setCsvImportMessage(importedHoldings === undefined
+          ? "Live price refresh failed. Existing dashboard values may be stale."
+          : "CSV was saved, but live prices could not be refreshed. Existing dashboard values may be stale.");
+        setError(timedOut
+          ? "Live portfolio refresh timed out. Check the market-data provider and try again."
+          : cause instanceof Error ? cause.message : "Could not refresh the portfolio.");
+      }
+    } finally {
+      if (requestVersion === portfolioRequestVersion.current) setPortfolioRefreshing(false);
+    }
+  }
+
+  async function importPortfolioCsv(file: File) {
+    if (!window.confirm(`Import ${file.name} and replace the file configured by PORTFOLIO_CSV_PATH?`)) return;
+    setCsvUploading(true);
+    setError("");
+    setCsvImportMessage("");
+    setCsvRefreshFailed(false);
+    let importedHoldings: number | null = null;
+    try {
+      const result = await api.importPortfolioCsv(file);
+      importedHoldings = result.imported_holdings;
+    } catch (cause) {
+      const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
+      setError(timedOut
+        ? "CSV import timed out: the FinSight API did not respond. Restart FastAPI and try again."
+        : cause instanceof Error ? cause.message : "Could not import this portfolio CSV.");
+    } finally {
+      setCsvUploading(false);
+    }
+    if (importedHoldings === null) return;
+
+    await refreshPortfolio(importedHoldings);
+  }
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setView("Overview"); }}>
           <span className="brand-mark"><Activity size={21} strokeWidth={2.5} /></span>
-          <span>fin<span className="brand-accent">sight</span><small>INVESTMENT INTELLIGENCE</small></span>
+          <span>fin<span className="brand-accent">sight</span></span>
         </a>
         <div className="workspace-label">WORKSPACE</div>
         <button className="workspace-switch"><span className="workspace-avatar">A</span><span>Adrian's portfolio<small>Personal account</small></span><ChevronDown size={15} /></button>
@@ -84,12 +183,13 @@ export default function App() {
         <header className="topbar">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button>
           <div className="breadcrumb">Workspace <span>/</span> <strong>{view}</strong></div>
-          <div className="topbar-actions"><div className="market-status"><span /> Markets open</div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="top-avatar">AM</div></div>
+          <div className="topbar-actions"><div className="market-status"><span /> Markets open</div><input ref={csvFileInput} type="file" accept=".csv,text/csv" hidden onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void importPortfolioCsv(file); }} /><button className="button button-outline csv-import-button" type="button" disabled={csvUploading || portfolioRefreshing} title="Upload and validate a CSV, then replace the configured portfolio CSV" onClick={() => csvFileInput.current?.click()}><Upload size={15} />{csvUploading ? "Uploading…" : portfolioRefreshing ? "Refreshing…" : "Import CSV"}</button><button className="icon-button theme-toggle" type="button" aria-label={darkMode ? "Switch to light theme" : "Switch to dark theme"} aria-pressed={darkMode} title={darkMode ? "Switch to light theme" : "Switch to dark theme"} onClick={() => setDarkMode((enabled) => !enabled)}>{darkMode ? <Sun size={18} /> : <Moon size={18} />}</button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="top-avatar">AM</div></div>
         </header>
         {error && <div className="error-banner" role="alert">{error}<button onClick={() => setError("")}>Dismiss</button></div>}
-        {!portfolio ? pageLoading ? <PageLoading /> : <div className="loading-state"><div className="load-error"><CircleHelp size={22} /><strong>We couldn't load your portfolio</strong><span>Check that the FinSight API is running, then refresh the page.</span><button className="button button-outline" onClick={() => window.location.reload()}>Try again</button></div></div> : (
+        {csvImportMessage && <div className={`csv-import-notice${portfolioRefreshing ? " is-refreshing" : ""}${csvRefreshFailed ? " is-warning" : ""}`} role="status">{portfolioRefreshing && <span className="loader" aria-hidden="true" />}<span>{csvImportMessage}</span>{csvRefreshFailed && <button className="button button-outline" onClick={() => void refreshPortfolio()}>Retry price refresh</button>}</div>}
+        {!portfolio ? pageLoading ? <PageLoading /> : <div className="loading-state"><div className="load-error"><CircleHelp size={22} /><strong>{csvImportMessage ? "CSV imported" : "We couldn't load your portfolio"}</strong><span>{error || csvImportMessage || "Check that the FinSight API is running, then refresh the page."}</span><button className="button button-outline" onClick={() => window.location.reload()}>Try again</button></div></div> : (
           <div className="page-content">
-            {view === "Overview" && <Overview portfolio={portfolio} analytics={analytics} watchlist={watchlist} onNavigate={setView} onToggleWatch={toggleWatch} />}
+            {view === "Overview" && <Overview portfolio={portfolio} analytics={analytics} watchlist={watchlist} onNavigate={setView} onToggleWatch={toggleWatch} onSaveHolding={saveHolding} onRemoveHolding={removeHolding} />}
             {view === "Markets" && <Markets watchlist={watchlist} onToggleWatch={toggleWatch} />}
             {view === "Analytics" && <AnalyticsView analytics={analytics} />}
             {view === "Simulator" && <Simulator />}
@@ -112,12 +212,52 @@ function FeatureTabs({ label, items }: { label: string; items: { title: string; 
   </nav>;
 }
 
-function Overview({ portfolio, analytics, watchlist, onNavigate, onToggleWatch }: {
+function Overview({ portfolio, analytics, watchlist, onNavigate, onToggleWatch, onSaveHolding, onRemoveHolding }: {
   portfolio: Portfolio; analytics: Analytics | null; watchlist: string[];
   onNavigate: (view: View) => void; onToggleWatch: (symbol: string) => void;
+  onSaveHolding: (holding: PortfolioHoldingInput) => Promise<void>;
+  onRemoveHolding: (symbol: string) => Promise<void>;
 }) {
   const [period, setPeriod] = useState("1Y");
+  const [showHoldingForm, setShowHoldingForm] = useState(false);
+  const [holdingSymbol, setHoldingSymbol] = useState("");
+  const [holdingQuantity, setHoldingQuantity] = useState("");
+  const [holdingAverageCost, setHoldingAverageCost] = useState("");
+  const [holdingSaving, setHoldingSaving] = useState(false);
+  const [holdingError, setHoldingError] = useState("");
   const selectedReturn = portfolio.performance.find((item) => item.period === period)?.return_pct ?? portfolio.total_return_pct;
+
+  async function submitHolding(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setHoldingSaving(true);
+    setHoldingError("");
+    try {
+      await onSaveHolding({
+        symbol: holdingSymbol.trim().toUpperCase(),
+        quantity: Number(holdingQuantity),
+        average_cost: Number(holdingAverageCost),
+      });
+      setHoldingSymbol("");
+      setHoldingQuantity("");
+      setHoldingAverageCost("");
+      setShowHoldingForm(false);
+    } catch (cause) {
+      setHoldingError(cause instanceof Error ? cause.message : "Could not save this holding.");
+    } finally {
+      setHoldingSaving(false);
+    }
+  }
+
+  async function removeHolding(symbol: string) {
+    if (!window.confirm(`Remove ${symbol} from your portfolio?`)) return;
+    setHoldingError("");
+    try {
+      await onRemoveHolding(symbol);
+    } catch (cause) {
+      setHoldingError(cause instanceof Error ? cause.message : "Could not remove this holding.");
+    }
+  }
+
   return <>
     <PageTitle eyebrow={todayLabel} title="Good morning, Adrian" description="Here's what's happening with your portfolio today." action={<button className="button button-outline" onClick={() => onNavigate("Reports")}><Download size={16} /> Export report</button>} />
     <FeatureTabs label="Portfolio dashboard sections" items={[
@@ -126,7 +266,8 @@ function Overview({ portfolio, analytics, watchlist, onNavigate, onToggleWatch }
       { title: "Allocation", target: "asset-allocation" },
       { title: "Holdings", target: "portfolio-holdings" },
     ]} />
-    {portfolio.holdings_are_demo && <div className="demo-notice"><span className="notice-dot" /> Example holdings · {portfolio.prices_are_demo ? "illustrative prices" : `latest available prices from ${portfolio.price_source}`} <span>Share counts and cost basis are samples, not your actual account. {portfolio.source_errors.length ? `${portfolio.source_errors.length} holding(s) use sample prices. ` : ""}{portfolio.price_as_of ? `Prices as of ${portfolio.price_as_of}.` : ""}</span></div>}
+    {!portfolio.holdings.length && <div className="demo-notice"><span className="notice-dot" /> No portfolio positions loaded <span>{portfolio.holdings_editable ? "Add your real holdings below, or set PORTFOLIO_CSV_PATH to a broker-exported CSV. Market-data providers supply prices, not your share counts or purchase costs." : "The configured PORTFOLIO_CSV_PATH file contains no positions."}</span></div>}
+    {portfolio.holdings.length > 0 && <div className="demo-notice"><span className="notice-dot" /> Your portfolio positions · live prices via {portfolio.price_source} <span>{portfolio.source_errors.length ? "The configured provider failed; alternate live prices are being used. " : ""}{portfolio.price_as_of ? `Latest available data: ${portfolio.price_as_of}.` : "Prices are loaded from your configured market-data provider."}</span></div>}
     <section className="metric-grid" id="portfolio-summary">
       <MetricCard label="Total portfolio value" value={formatMoney(portfolio.total_value)} foot={<><span className="positive"><ArrowUpRight size={14} /> {formatMoney(portfolio.daily_change)}</span> today</>} icon={<Wallet size={17} />} />
       <MetricCard label="Total return" value={`${portfolio.total_return_pct >= 0 ? "+" : ""}${portfolio.total_return_pct}%`} foot={<><span className={portfolio.total_gain_loss >= 0 ? "positive" : "negative"}>{formatMoney(portfolio.total_gain_loss)}</span> all time</>} icon={<Activity size={17} />} positive={portfolio.total_gain_loss >= 0} />
@@ -138,25 +279,34 @@ function Overview({ portfolio, analytics, watchlist, onNavigate, onToggleWatch }
       <section className="panel performance-panel" id="portfolio-performance">
         <div className="panel-heading"><div><h2>Portfolio performance</h2><p>{period} value · {portfolio.history_is_demo ? "illustrative price history" : `market history via ${portfolio.price_source}`}</p></div><div className="segmented-control">{["1D", "1M", "1Y"].map((item) => <button key={item} className={period === item ? "selected" : ""} onClick={() => setPeriod(item)}>{item}</button>)}</div></div>
         <div className="chart-summary"><strong>{formatMoney(portfolio.total_value)}</strong><span className={selectedReturn >= 0 ? "positive" : "negative"}>{selectedReturn >= 0 ? "+" : ""}{selectedReturn}% <small>period return</small></span></div>
-        <div className="performance-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={portfolio.history_by_period[period]} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
+        {portfolio.holdings.length ? <div className="performance-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={portfolio.history_by_period[period]} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
           <defs><linearGradient id="performanceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#589ed6" stopOpacity={0.2} /><stop offset="95%" stopColor="#589ed6" stopOpacity={0} /></linearGradient></defs>
           <CartesianGrid vertical={false} stroke="#e5eff7" /><XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fill: "#71879a", fontSize: 13 }} interval="preserveStartEnd" minTickGap={36} tickFormatter={(value: string) => formatAxisDate(value, period)} /><YAxis tickLine={false} axisLine={false} tick={{ fill: "#71879a", fontSize: 13 }} tickFormatter={(value: number) => `$${Math.round(value / 1000)}k`} width={48} />
           <Tooltip formatter={(value) => formatPreciseMoney(Number(value))} contentStyle={{ border: "1px solid #e8ebf0", borderRadius: 9, fontSize: 14 }} />
           <Area type="monotone" dataKey="value" name="Portfolio value" stroke="#589ed6" strokeWidth={2.5} fill="url(#performanceFill)" activeDot={{ r: 4, fill: "#589ed6" }} />
-        </AreaChart></ResponsiveContainer></div>
-        <ChartLegend items={[{ color: "#589ed6", label: "Portfolio value", detail: "USD" }]} />
+        </AreaChart></ResponsiveContainer></div> : <div className="portfolio-empty">Add your holdings CSV to calculate portfolio performance.</div>}
+        {portfolio.holdings.length > 0 && <ChartLegend items={[{ color: "#589ed6", label: "Portfolio value", detail: "USD" }]} />}
       </section>
       <section className="panel allocation-panel" id="asset-allocation">
         <div className="panel-heading"><div><h2>Asset allocation</h2><p>Portfolio distribution</p></div><button className="more-button" aria-label="Allocation options">···</button></div>
-        <div className="allocation-chart"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={portfolio.allocation} dataKey="value" nameKey="symbol" innerRadius={66} outerRadius={88} paddingAngle={4} stroke="none">{portfolio.allocation.map((item, index) => <Cell key={item.symbol} fill={colors[index % colors.length]} />)}</Pie><Tooltip formatter={(value) => formatPreciseMoney(Number(value))} /></PieChart></ResponsiveContainer><div className="donut-label"><strong>{portfolio.holdings.length}</strong><span>assets</span></div></div>
+        <div className="allocation-chart">{portfolio.holdings.length > 0 && <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={portfolio.allocation} dataKey="value" nameKey="symbol" innerRadius={66} outerRadius={88} paddingAngle={4} stroke="none">{portfolio.allocation.map((item, index) => <Cell key={item.symbol} fill={colors[index % colors.length]} />)}</Pie><Tooltip formatter={(value) => formatPreciseMoney(Number(value))} /></PieChart></ResponsiveContainer>}<div className="donut-label"><strong>{portfolio.holdings.length}</strong><span>assets</span></div></div>
         <div className="allocation-legend">{portfolio.allocation.map((item, index) => <div key={item.symbol}><span className="legend-name"><i style={{ backgroundColor: colors[index % colors.length] }} />{item.symbol}</span><strong>{item.weight}% <small>of portfolio</small></strong></div>)}</div>
       </section>
     </div>
 
     <section className="panel holdings-panel" id="portfolio-holdings">
-      <div className="panel-heading"><div><h2>Your holdings</h2><p>A closer look at your portfolio assets</p></div><button className="text-button" onClick={() => onNavigate("Markets")}>Explore markets <span>→</span></button></div>
-      <div className="table-wrap"><table><thead><tr><th>ASSET</th><th>PRICE</th><th>DAY CHANGE</th><th>SHARES</th><th>VALUE</th><th>RETURN</th><th>WEIGHT</th><th /></tr></thead><tbody>
-        {portfolio.holdings.map((holding, index) => <tr key={holding.symbol}><td><div className="asset-cell"><span className={`ticker-icon ticker-${index}`}>{holding.symbol.slice(0, 1)}</span><span><strong>{holding.symbol}</strong><small>{holding.name}</small></span></div></td><td>{formatPreciseMoney(holding.price)}</td><td className={holding.change >= 0 ? "positive" : "negative"}>{holding.change >= 0 ? "+" : ""}{holding.change}%</td><td>{holding.quantity}</td><td className="strong-cell">{formatPreciseMoney(holding.value)}</td><td><span className={`return-pill ${holding.gain_loss >= 0 ? "up" : "down"}`}>{holding.gain_loss >= 0 ? "+" : ""}{(holding.gain_loss / holding.cost_basis * 100).toFixed(1)}%</span></td><td><div className="weight-cell"><span>{holding.weight}%</span><i><b style={{ width: `${holding.weight}%` }} /></i></div></td><td><button className={`watch-button ${watchlist.includes(holding.symbol) ? "watching" : ""}`} onClick={() => onToggleWatch(holding.symbol)} aria-label={`${watchlist.includes(holding.symbol) ? "Remove" : "Add"} ${holding.symbol} ${watchlist.includes(holding.symbol) ? "from" : "to"} watchlist`}>★</button></td></tr>)}
+      <div className="panel-heading"><div><h2>Your holdings</h2><p>A closer look at your portfolio assets</p></div><div className="holding-actions">{portfolio.holdings_editable && <button className="button button-outline" onClick={() => { setShowHoldingForm((visible) => !visible); setHoldingError(""); }}><Plus size={16} /> Add holding</button>}<button className="text-button" onClick={() => onNavigate("Markets")}>Explore markets <span>→</span></button></div></div>
+      {showHoldingForm && <form className="holding-entry-form" onSubmit={submitHolding}>
+        <label>Symbol<input required maxLength={15} pattern="[A-Za-z0-9.^-]+" placeholder="AAPL" value={holdingSymbol} onChange={(event) => setHoldingSymbol(event.target.value)} /></label>
+        <label>Shares<input required type="number" min="0.000001" step="any" value={holdingQuantity} onChange={(event) => setHoldingQuantity(event.target.value)} /></label>
+        <label>Average cost per share<input required type="number" min="0.000001" step="any" value={holdingAverageCost} onChange={(event) => setHoldingAverageCost(event.target.value)} /></label>
+        <div className="holding-form-actions"><button className="button button-primary" type="submit" disabled={holdingSaving}>{holdingSaving ? "Saving…" : "Save holding"}</button><button className="button button-outline" type="button" onClick={() => setShowHoldingForm(false)} disabled={holdingSaving}>Cancel</button></div>
+        {holdingError && <p className="holding-form-error" role="alert">{holdingError}</p>}
+      </form>}
+      {holdingError && !showHoldingForm && <p className="holding-form-error" role="alert">{holdingError}</p>}
+      <div className="table-wrap"><table><thead><tr><th>ASSET</th><th>PRICE</th><th>DAY CHANGE</th><th>SHARES</th><th>VALUE</th><th>RETURN</th><th>WEIGHT</th><th>WATCH</th><th>REMOVE</th></tr></thead><tbody>
+        {portfolio.holdings.map((holding, index) => <tr key={holding.symbol}><td><div className="asset-cell"><span className={`ticker-icon ticker-${index}`}>{holding.symbol.slice(0, 1)}</span><span><strong>{holding.symbol}</strong><small>{holding.name}</small></span></div></td><td>{formatPreciseMoney(holding.price)}</td><td className={holding.change >= 0 ? "positive" : "negative"}>{holding.change >= 0 ? "+" : ""}{holding.change}%</td><td>{holding.quantity}</td><td className="strong-cell">{formatPreciseMoney(holding.value)}</td><td><span className={`return-pill ${holding.gain_loss >= 0 ? "up" : "down"}`}>{holding.gain_loss >= 0 ? "+" : ""}{(holding.gain_loss / holding.cost_basis * 100).toFixed(1)}%</span></td><td><div className="weight-cell"><span>{holding.weight}%</span><i><b style={{ width: `${holding.weight}%` }} /></i></div></td><td><button className={`watch-button ${watchlist.includes(holding.symbol) ? "watching" : ""}`} onClick={() => onToggleWatch(holding.symbol)} aria-label={`${watchlist.includes(holding.symbol) ? "Remove" : "Add"} ${holding.symbol} ${watchlist.includes(holding.symbol) ? "from" : "to"} watchlist`}>★</button></td><td>{portfolio.holdings_editable && <button className="delete-holding-button" onClick={() => void removeHolding(holding.symbol)} aria-label={`Remove ${holding.symbol} holding`} title={`Remove ${holding.symbol}`}><Trash2 size={16} /></button>}</td></tr>)}
+        {!portfolio.holdings.length && <tr><td className="portfolio-empty-row" colSpan={9}>{portfolio.holdings_editable ? "No holdings loaded. Add a position above to see your portfolio here." : "No positions were found in the configured CSV file."}</td></tr>}
       </tbody></table></div>
     </section>
   </>;
@@ -367,12 +517,12 @@ function Simulator() {
       {error && <p className="error-text">{error}</p>}
       <p className="simulator-disclaimer">Illustrative projection only. Returns are not guaranteed and actual outcomes will vary.</p>
     </section>
-    <section className="panel simulator-result" id="growth-projection"><div className="panel-heading"><div><h2>Projected outcome</h2><p>Monthly compounding · contributions at month end</p></div><span className="source-badge">WHAT-IF</span></div>
-      <div className="projection-value"><span>Estimated value in {years} years</span><strong>{result ? formatMoney(result.ending_value) : "—"}</strong><small className="positive">+{result ? formatMoney(result.estimated_growth) : "—"} estimated growth</small></div>
-      <div className="projection-chart">{simulationLoading ? <ChartLoading title="Calculating your scenario" detail="Compounding your monthly contributions…" /> : result ? <ResponsiveContainer width="100%" height="100%"><AreaChart data={result.series}><defs><linearGradient id="growthFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#589ed6" stopOpacity={0.2} /><stop offset="100%" stopColor="#589ed6" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#e5eff7" /><XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fill: "#71879a", fontSize: 13 }} tickFormatter={(month: number) => month ? `${month / 12}y` : "Now"} /><YAxis tickLine={false} axisLine={false} tick={{ fill: "#71879a", fontSize: 13 }} tickFormatter={(value: number) => `$${Math.round(value / 1000)}k`} width={50} /><Tooltip formatter={(value) => formatPreciseMoney(Number(value))} /><Area type="monotone" dataKey="value" name="Projected value" stroke="#589ed6" strokeWidth={2.5} fill="url(#growthFill)" /><Line type="monotone" dataKey="contributions" name="Total contributions" stroke="#91a8ba" strokeDasharray="4 4" dot={false} /></AreaChart></ResponsiveContainer> : <ChartLoading title="Scenario unavailable" detail="Change an input and we'll try again." />}</div>
-      <ChartLegend items={[{ color: "#589ed6", label: "Projected value", detail: "estimated balance" }, { color: "#91a8ba", label: "Contributions", detail: "amount invested" }]} />
-      <div className="projection-stats"><div><span>Projected value</span><strong>{result ? formatMoney(result.ending_value) : "—"}</strong></div><div><span>Total contributions</span><strong>{formatMoney(invested)}</strong></div></div>
-    </section></div>
+      <section className="panel simulator-result" id="growth-projection"><div className="panel-heading"><div><h2>Projected outcome</h2><p>Monthly compounding · contributions at month end</p></div><span className="source-badge">WHAT-IF</span></div>
+        <div className="projection-value"><span>Estimated value in {years} years</span><strong>{result ? formatMoney(result.ending_value) : "—"}</strong><small className="positive">+{result ? formatMoney(result.estimated_growth) : "—"} estimated growth</small></div>
+        <div className="projection-chart">{simulationLoading ? <ChartLoading title="Calculating your scenario" detail="Compounding your monthly contributions…" /> : result ? <ResponsiveContainer width="100%" height="100%"><AreaChart data={result.series}><defs><linearGradient id="growthFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#589ed6" stopOpacity={0.2} /><stop offset="100%" stopColor="#589ed6" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#e5eff7" /><XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fill: "#71879a", fontSize: 13 }} tickFormatter={(month: number) => month ? `${month / 12}y` : "Now"} /><YAxis tickLine={false} axisLine={false} tick={{ fill: "#71879a", fontSize: 13 }} tickFormatter={(value: number) => `$${Math.round(value / 1000)}k`} width={50} /><Tooltip formatter={(value) => formatPreciseMoney(Number(value))} /><Area type="monotone" dataKey="value" name="Projected value" stroke="#589ed6" strokeWidth={2.5} fill="url(#growthFill)" /><Line type="monotone" dataKey="contributions" name="Total contributions" stroke="#91a8ba" strokeDasharray="4 4" dot={false} /></AreaChart></ResponsiveContainer> : <ChartLoading title="Scenario unavailable" detail="Change an input and we'll try again." />}</div>
+        <ChartLegend items={[{ color: "#589ed6", label: "Projected value", detail: "estimated balance" }, { color: "#91a8ba", label: "Contributions", detail: "amount invested" }]} />
+        <div className="projection-stats"><div><span>Projected value</span><strong>{result ? formatMoney(result.ending_value) : "—"}</strong></div><div><span>Total contributions</span><strong>{formatMoney(invested)}</strong></div></div>
+      </section></div>
     <section className="panel backtest-panel" id="historical-backtest"><div className="panel-heading"><div><h2>Historical backtest</h2><p>Simulate investing in a historical price series with recurring contributions.</p></div><span className="source-badge">{backtestResult?.is_demo ? "ILLUSTRATIVE" : "HISTORICAL"}</span></div>
       <div className="backtest-controls"><label>Asset<select value={backtestSymbol} onChange={(event) => setBacktestSymbol(event.target.value)}><option>AAPL</option><option>MSFT</option><option>NVDA</option><option>VOO</option><option>QQQ</option></select></label><label>History<select value={backtestMonths} onChange={(event) => setBacktestMonths(Number(event.target.value))}><option value={6}>6 months</option><option value={12}>1 year</option><option value={24}>2 years</option><option value={60}>5 years</option></select></label><label>Data source<select value={backtestSource} onChange={(event) => setBacktestSource(event.target.value)}><option value="yahoo">Yahoo Finance</option><option value="stooq">Stooq</option><option value="alpha_vantage">Alpha Vantage</option></select></label><button className="button button-primary backtest-button" onClick={runBacktest} disabled={backtestLoading}>{backtestLoading ? "Running…" : "Run backtest"}</button></div>
       {backtestError && <p className="error-text">{backtestError}</p>}

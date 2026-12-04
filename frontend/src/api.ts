@@ -1,11 +1,13 @@
-import type { Analytics, MarketSymbol, Portfolio, PriceHistory } from "./types";
+import type { Analytics, MarketSymbol, Portfolio, PortfolioHoldingInput, PriceHistory } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: init?.body instanceof FormData
+      ? init.headers
+      : { "Content-Type": "application/json", ...init?.headers },
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string } | null;
@@ -15,7 +17,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  portfolio: () => request<Portfolio>("/api/portfolio"),
+  portfolio: () => request<Portfolio>("/api/portfolio", { signal: AbortSignal.timeout(60_000) }),
+  importPortfolioCsv: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<{ imported_holdings: number }>("/api/portfolio/import-csv", {
+      method: "POST",
+      body,
+      signal: AbortSignal.timeout(15_000),
+    });
+  },
+  savePortfolioHolding: (holding: PortfolioHoldingInput) =>
+    request<{ symbol: string }>("/api/portfolio/holdings", {
+      method: "POST",
+      body: JSON.stringify(holding),
+    }),
+  deletePortfolioHolding: (symbol: string) =>
+    request<{ symbol: string; deleted: boolean }>(`/api/portfolio/holdings/${encodeURIComponent(symbol)}`, {
+      method: "DELETE",
+    }),
   analytics: () => request<Analytics>("/api/analytics"),
   search: (query: string, source: string) => request<MarketSymbol[]>(`/api/market/search?q=${encodeURIComponent(query)}&source=${source}`),
   history: (symbol: string, source: string) =>

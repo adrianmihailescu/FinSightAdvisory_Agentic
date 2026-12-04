@@ -73,3 +73,20 @@ def test_quote_search_uses_prices_from_the_selected_provider(monkeypatch):
     assert result[0]["change_pct"] == 3
     assert result[0]["source"] == "Stooq"
     assert result[0]["is_demo"] is False
+
+
+def test_alpha_vantage_information_errors_are_preserved(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"Information": "Invalid Alpha Vantage key."}
+
+    monkeypatch.setattr(market_data, "ALPHA_VANTAGE_API_KEY", "test-key")
+    monkeypatch.setattr(market_data.requests, "get", lambda *args, **kwargs: Response())
+
+    result = market_data.history("AAPL", "alpha_vantage", 3)
+
+    assert result["is_demo"] is True
+    assert result["source_error"] == "Invalid Alpha Vantage key."

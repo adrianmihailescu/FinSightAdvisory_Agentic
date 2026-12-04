@@ -1,12 +1,18 @@
-from fastapi import FastAPI, HTTPException, Query
+import os
+import tempfile
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response
 
 from app.agents.supervisor import answer_financial_request
-from app.api.schemas import BacktestRequest, ChatRequest, SimulationRequest, WatchlistUpdate
+from app.api.schemas import BacktestRequest, ChatRequest, PortfolioHoldingInput, SimulationRequest, WatchlistUpdate
+from app.config import PORTFOLIO_CSV_PATH
+from app.database.portfolios import delete_portfolio_holding, save_portfolio_holding
 from app.database.watchlists import get_watchlist, update_watchlist
 from app.tools.market_data import backtest, compare_history, history, quote_search_results, fred_series
-from app.tools.portfolio_tools import get_portfolio
+from app.tools.portfolio_tools import PortfolioDataError, get_portfolio, parse_portfolio_csv
 from app.tools.risk_tools import analyze_portfolio_risk
 from app.tools.simulation_tools import simulate_investment
 from app.services.report_service import portfolio_csv, portfolio_pdf
@@ -20,6 +26,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+MAX_PORTFOLIO_CSV_BYTES = 1_000_000
+
 
 @app.get("/api/health")
 def health() -> dict:
@@ -28,7 +36,94 @@ def health() -> dict:
 
 @app.get("/api/portfolio")
 def portfolio() -> dict:
-    return get_portfolio()
+    try:
+        return get_portfolio()
+    except PortfolioDataError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        raise HTTPException(status_code=503, detail=f"Portfolio storage unavailable: {error}") from error
+
+
+@app.post("/api/portfolio/holdings")
+def add_portfolio_holding(payload: PortfolioHoldingInput) -> dict:
+    if PORTFOLIO_CSV_PATH:
+        raise HTTPException(status_code=409, detail="Portfolio is read-only while PORTFOLIO_CSV_PATH is configured.")
+    try:
+        return save_portfolio_holding(payload.model_dump())
+    except PyMongoError as error:
+        raise HTTPException(status_code=503, detail=f"Portfolio storage unavailable: {error}") from error
+
+
+@app.delete("/api/portfolio/holdings/{symbol}")
+def remove_portfolio_holding(symbol: str) -> dict:
+    if PORTFOLIO_CSV_PATH:
+        raise HTTPException(status_code=409, detail="Portfolio is read-only while PORTFOLIO_CSV_PATH is configured.")
+    try:
+        delete_portfolio_holding(symbol)
+        return {"symbol": symbol.upper(), "deleted": True}
+    except PyMongoError as error:
+        raise HTTPException(status_code=503, detail=f"Portfolio storage unavailable: {error}") from error
+
+
+@app.post("/api/portfolio/import-csv")
+async def import_portfolio_csv(file: UploadFile = File(...)) -> dict:
+    if not PORTFOLIO_CSV_PATH:
+        raise HTTPException(
+            status_code=409,
+            detail="Set PORTFOLIO_CSV_PATH in the backend .env before importing a CSV.",
+        )
+
+    filename = Path(file.filename or "").name
+    if not filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=415, detail="Choose a .csv file.")
+
+    content = await file.read(MAX_PORTFOLIO_CSV_BYTES + 1)
+    if len(content) > MAX_PORTFOLIO_CSV_BYTES:
+        raise HTTPException(status_code=413, detail="CSV files must be 1 MB or smaller.")
+    try:
+        holdings = parse_portfolio_csv(content.decode("utf-8-sig"), filename)
+    except UnicodeDecodeError as error:
+        raise HTTPException(status_code=422, detail="The CSV must use UTF-8 encoding.") from error
+    except PortfolioDataError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    if not holdings:
+        raise HTTPException(status_code=422, detail="The CSV must contain at least one valid holding.")
+
+    target = Path(PORTFOLIO_CSV_PATH).expanduser()
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            dir=target.parent,
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            temporary_file.write(content)
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+        os.replace(temporary_path, target)
+        temporary_path = None
+    except OSError as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Could not save the uploaded CSV to the configured portfolio path.",
+        ) from error
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+    return {"imported_holdings": len(holdings)}
+
+
+def _portfolio_for_report() -> dict:
+    try:
+        return get_portfolio()
+    except PortfolioDataError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        raise HTTPException(status_code=503, detail=f"Portfolio storage unavailable: {error}") from error
 
 
 @app.get("/api/analytics")
@@ -103,12 +198,12 @@ def historical_backtest(payload: BacktestRequest) -> dict:
 
 @app.get("/api/reports/portfolio.csv", response_class=PlainTextResponse)
 def portfolio_report_csv() -> PlainTextResponse:
-    return PlainTextResponse(portfolio_csv(get_portfolio()), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=portfolio-report.csv"})
+    return PlainTextResponse(portfolio_csv(_portfolio_for_report()), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=portfolio-report.csv"})
 
 
 @app.get("/api/reports/portfolio.pdf")
 def portfolio_report_pdf() -> Response:
-    return Response(portfolio_pdf(get_portfolio()), media_type="application/pdf", headers={"Content-Disposition": "attachment; filename=portfolio-report.pdf"})
+    return Response(portfolio_pdf(_portfolio_for_report()), media_type="application/pdf", headers={"Content-Disposition": "attachment; filename=portfolio-report.pdf"})
 
 
 @app.post("/api/chat")

@@ -5,6 +5,13 @@ class WatchlistUpdate(BaseModel):
     symbols: list[str] = Field(max_length=50)
 
 
+class PortfolioHoldingInput(BaseModel):
+    symbol: str = Field(min_length=1, max_length=15, pattern=r"^[A-Za-z0-9.^-]+$")
+    quantity: float = Field(gt=0, le=1_000_000_000)
+    average_cost: float = Field(gt=0, le=1_000_000_000)
+    name: str | None = Field(default=None, max_length=100)
+
+
 class SimulationRequest(BaseModel):
     initial: float = Field(ge=0, le=100_000_000)
     monthly_contribution: float = Field(ge=0, le=1_000_000)

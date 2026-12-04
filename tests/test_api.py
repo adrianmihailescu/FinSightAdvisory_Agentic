@@ -34,6 +34,80 @@ def test_portfolio_and_health_endpoints(monkeypatch):
     assert set(response.json()["history_by_period"]) == {"1D", "1M", "1Y"}
 
 
+def test_portfolio_provider_errors_are_reported_as_unavailable(monkeypatch):
+    from app.tools.portfolio_tools import PortfolioDataError
+
+    def fail_to_load():
+        raise PortfolioDataError("Could not load real Alpha Vantage prices.")
+
+    monkeypatch.setattr("app.main.get_portfolio", fail_to_load)
+    response = client.get("/api/portfolio")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Could not load real Alpha Vantage prices."
+
+
+def test_manual_portfolio_endpoint_persists_valid_holdings(monkeypatch):
+    from app.database import portfolios
+
+    monkeypatch.setattr("app.main.PORTFOLIO_CSV_PATH", None)
+    monkeypatch.setattr(portfolios, "_client", None)
+    monkeypatch.setattr(portfolios, "_memory_holdings", {})
+
+    response = client.post("/api/portfolio/holdings", json={
+        "symbol": "aapl",
+        "quantity": 2,
+        "average_cost": 100,
+    })
+    invalid = client.post("/api/portfolio/holdings", json={
+        "symbol": "AAPL",
+        "quantity": -1,
+        "average_cost": 100,
+    })
+
+    assert response.status_code == 200
+    assert response.json()["symbol"] == "AAPL"
+    assert invalid.status_code == 422
+
+
+def test_portfolio_csv_upload_validates_before_replacing_target(monkeypatch, tmp_path):
+    target = tmp_path / "portfolio.csv"
+    target.write_text("previous contents", encoding="utf-8")
+    monkeypatch.setattr("app.main.PORTFOLIO_CSV_PATH", str(target))
+
+    invalid = client.post(
+        "/api/portfolio/import-csv",
+        files={"file": ("invalid.csv", b"symbol,quantity\nABC,2\n", "text/csv")},
+    )
+    assert invalid.status_code == 422
+    assert target.read_text(encoding="utf-8") == "previous contents"
+
+    imported = client.post(
+        "/api/portfolio/import-csv",
+        files={
+            "file": (
+                "holdings.csv",
+                b"symbol,name,quantity,average_cost\nABC,Example,2,10\nXYZ,Other,3,20\n",
+                "text/csv",
+            )
+        },
+    )
+
+    assert imported.status_code == 200
+    assert imported.json() == {"imported_holdings": 2}
+    assert target.read_text(encoding="utf-8").startswith("symbol,name,quantity")
+
+
+def test_portfolio_csv_upload_requires_configured_path(monkeypatch):
+    monkeypatch.setattr("app.main.PORTFOLIO_CSV_PATH", None)
+    response = client.post(
+        "/api/portfolio/import-csv",
+        files={"file": ("holdings.csv", b"symbol,quantity,average_cost\nABC,2,10\n", "text/csv")},
+    )
+
+    assert response.status_code == 409
+    assert "PORTFOLIO_CSV_PATH" in response.json()["detail"]
+
+
 def test_simulation_endpoint_validates_inputs():
     response = client.post("/api/simulate", json={
         "initial": 1000,
