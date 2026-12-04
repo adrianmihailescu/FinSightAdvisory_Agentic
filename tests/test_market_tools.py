@@ -1,0 +1,53 @@
+from app.tools import market_data
+
+
+def test_unavailable_yahoo_provider_returns_labeled_demo_history(monkeypatch):
+    import yfinance as yf
+
+    def fail_download(*args, **kwargs):
+        raise yf.exceptions.YFException("provider unavailable")
+
+    monkeypatch.setattr(yf, "download", fail_download)
+    result = market_data.history("AAPL", "yahoo", 3)
+    assert result["is_demo"] is True
+    assert result["source_error"] == "provider unavailable"
+
+
+def test_backtest_tracks_contributions_and_ending_value(monkeypatch):
+    monkeypatch.setattr(market_data, "history", lambda *args: {
+        "symbol": "ABC",
+        "source": "Demo data",
+        "is_demo": True,
+        "prices": [
+            {"date": "2025-01-01", "close": 10},
+            {"date": "2025-02-01", "close": 20},
+            {"date": "2025-03-01", "close": 20},
+        ],
+    })
+    result = market_data.backtest("ABC", 100, 100, 3)
+    assert result["total_contributions"] == 300
+    assert result["ending_value"] == 400
+    assert result["gain_loss"] == 100
+
+
+def test_compare_history_indexes_each_asset_to_100(monkeypatch):
+    def fake_history(symbol, source, months):
+        price = 10 if symbol == "AAA" else 20
+        return {
+            "symbol": symbol,
+            "source": source,
+            "is_demo": False,
+            "prices": [{"date": "2025-01-01", "close": price}, {"date": "2025-02-01", "close": price * 1.1}],
+        }
+
+    monkeypatch.setattr(market_data, "history", fake_history)
+    result = market_data.compare_history(["AAA", "BBB"])
+    assert [asset["prices"][0]["indexed_value"] for asset in result["assets"]] == [100, 100]
+    assert [asset["prices"][1]["indexed_value"] for asset in result["assets"]] == [110, 110]
+
+
+def test_symbol_search_accepts_a_direct_ticker():
+    result = market_data.search_symbols("TSLA")
+    assert len(result) == 1
+    assert result[0]["symbol"] == "TSLA"
+    assert result[0]["price"] == 0
