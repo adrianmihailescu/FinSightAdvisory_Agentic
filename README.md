@@ -48,6 +48,20 @@ Set credentials in `.env`; never commit real keys.
 - Recurring-contribution compound-growth scenarios, historical contribution backtests, and downloadable portfolio CSV/PDF reports.
 - A small supervisor/workflow scaffold demonstrating how market, portfolio, risk, simulation, and reporting agents can compose deterministic tools. It does not call an LLM or make autonomous investment decisions.
 
+## Where to find each feature
+
+The left navigation describes each area. Each page also has blue section shortcuts below its title; these scroll to that feature on the same page rather than hiding or replacing content.
+
+| Navigation | What you'll find | Frontend | API and implementation |
+| --- | --- | --- | --- |
+| Overview | Portfolio value, profit/loss, performance chart, allocation, and holdings | `Overview` in `frontend/src/App.tsx` | `/api/portfolio`; `app/tools/portfolio_tools.py` |
+| Markets | Symbol search, quotes, history, comparisons, and watchlist | `Markets` in `frontend/src/App.tsx` | `/api/market/search`, `/api/market/{symbol}/history`, `/api/market/compare`, `/api/watchlist`; `app/tools/market_data.py` |
+| Analytics | Volatility, standard deviation, Sharpe ratio, drawdown, and correlations | `AnalyticsView` in `frontend/src/App.tsx` | `/api/analytics`; `app/tools/risk_tools.py` and `app/services/financial_calculations.py` |
+| Simulator | Compound-growth projections and historical contribution backtests | `Simulator` in `frontend/src/App.tsx` | `/api/simulate`, `/api/backtest`; `app/tools/simulation_tools.py` |
+| Reports | Portfolio CSV and PDF downloads | `Reports` in `frontend/src/App.tsx` | `/api/reports/portfolio.csv`, `/api/reports/portfolio.pdf`; `app/services/report_service.py` |
+
+All five page views are composed in `frontend/src/App.tsx`; page styling and responsive navigation are in `frontend/src/styles.css`. Backend routes are registered in `app/main.py`. FRED macroeconomic data is available separately at `/api/market/economic/{series_id}`.
+
 ## Project layout
 
 ```text
