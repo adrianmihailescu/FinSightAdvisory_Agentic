@@ -98,6 +98,75 @@ def history(symbol: str, source: str = "yahoo", months: int = 12) -> dict:
         return result
 
 
+def histories(symbols: list[str], source: str = "yahoo", months: int = 12) -> dict[str, dict]:
+    normalized_symbols = list(dict.fromkeys(symbol.upper().strip() for symbol in symbols if symbol.strip()))
+    if source != "yahoo" or len(normalized_symbols) < 2:
+        return {symbol: history(symbol, source, months) for symbol in normalized_symbols}
+
+    import yfinance as yf
+
+    try:
+        frame = yf.download(
+            tickers=" ".join(normalized_symbols),
+            period=f"{months}mo",
+            interval="1d",
+            progress=False,
+            auto_adjust=True,
+            threads=True,
+            group_by="ticker",
+        )
+    except yf.exceptions.YFException as error:
+        return {
+            symbol: {**demo_history(symbol, months), "source_error": str(error)}
+            for symbol in normalized_symbols
+        }
+
+    if frame.empty:
+        return {
+            symbol: {**demo_history(symbol, months), "source_error": "Yahoo Finance returned no historical prices."}
+            for symbol in normalized_symbols
+        }
+
+    results = {}
+    for symbol in normalized_symbols:
+        try:
+            close = frame[symbol]["Close"] if symbol in frame.columns.get_level_values(0) else frame["Close"][symbol]
+            prices = [
+                {"date": index.strftime("%Y-%m-%d"), "close": round(float(value), 4)}
+                for index, value in close.dropna().items()
+            ]
+        except (KeyError, AttributeError, TypeError):
+            prices = []
+        results[symbol] = (
+            {"symbol": symbol, "source": "Yahoo Finance", "is_demo": False, "prices": prices}
+            if prices
+            else {**demo_history(symbol, months), "source_error": f"Yahoo Finance returned no prices for {symbol}."}
+        )
+    return results
+
+
+def quote_search_results(query: str, source: str = "yahoo") -> list[dict]:
+    matches = search_symbols(query)
+    if not matches:
+        return []
+    price_histories = histories([item["symbol"] for item in matches], source, 1)
+    results = []
+    for item in matches:
+        market_history = price_histories[item["symbol"]]
+        prices = market_history["prices"]
+        latest = prices[-1]["close"] if prices else None
+        previous = prices[-2]["close"] if len(prices) > 1 else latest
+        results.append({
+            **item,
+            "price": latest,
+            "change_pct": round((latest / previous - 1) * 100, 2) if latest is not None and previous else 0,
+            "source": market_history["source"],
+            "is_demo": market_history["is_demo"],
+            "source_error": market_history.get("source_error"),
+        })
+    return results
+
+
 def fred_series(series_id: str) -> dict:
     if not FRED_API_KEY:
         raise ValueError("FRED requires FRED_API_KEY.")

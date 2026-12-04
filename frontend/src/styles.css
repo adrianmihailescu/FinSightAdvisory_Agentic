@@ -204,11 +204,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .projection-value > strong { margin-top: 7px; color: #242836; font-family: Manrope, sans-serif; font-size: 31px; letter-spacing: -1px; }
 .projection-value > small { margin-top: 4px; font-size: 10px; }
 .projection-chart { height: 235px; margin-top: 13px; }
-.projection-summary { display: flex; gap: 25px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid #eff0f4; color: #858c99; font-size: 9px; }
-.projection-summary > span { display: flex; align-items: center; gap: 6px; }
-.projection-summary b { margin-left: 4px; color: #3b404e; }
-.legend-square { width: 7px; height: 7px; border-radius: 2px; }
-.legend-square.green { background: #13a987; }.legend-square.gray { background: #9ba4b4; }
 .backtest-panel { margin-top: 15px; }
 .backtest-controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
 .backtest-controls label { display: grid; gap: 6px; color: #828a98; font-size: 9px; }
@@ -294,4 +289,321 @@ tbody tr:last-child td { border-bottom: 0; }
   .page-content { padding: 0; }
   body { background: white; }
   .panel, .metric-card { break-inside: avoid; }
+}
+
+/* Readable type and a calm, light-blue dashboard palette. */
+:root {
+  background: #f2f8fc;
+  --ink: #203143;
+  --muted: #627b90;
+  --line: #dceaf4;
+  --purple: #438dca;
+  --green: #12866f;
+}
+body { color: #23384b; background: #f2f8fc; font-size: 15px; }
+.sidebar, .topbar, .panel, .metric-card { border-color: #dfebf4; }
+.sidebar, .topbar { background: #fff; }
+.brand-mark { background: linear-gradient(140deg, #70b9e8, #438dca); }
+.brand-accent, .text-button, .assistant-card button { color: #397fb5; }
+.workspace-avatar, .top-avatar { color: #347fb5; background: #e6f4fd; }
+.assistant-card { background: linear-gradient(145deg, #eaf6fd, #f5fbff); border-color: #d8edf9; }
+.assistant-glow, .metric-top > i { color: #438dca; background: #eaf5fc; }
+.nav-item.active { color: #347fb5; background: #eaf5fc; }
+.nav-item:hover { color: #347fb5; background: #f2f9fd; }
+.button-primary { border-color: #4a98d1; background: #4a98d1; }
+.button-outline:hover { border-color: #9dc9e7; color: #347fb5; }
+.button-saved, .watchlist-chips button { color: #347fb5; border-color: #d7eaf6; background: #eff8fd; }
+.demo-notice { color: #426c89; border-color: #cfe7f5; background: #eef8fe; }
+.demo-notice .notice-dot { background: #65aeda; box-shadow: 0 0 0 3px #dceffa; }
+.demo-notice > span:last-child { color: #65849a; }
+.panel, .metric-card { box-shadow: 0 3px 12px #47799a08; }
+.ticker-icon { color: #347fb5; background: #eaf5fc; }
+.ticker-1, .ticker-2, .ticker-3, .ticker-4 { color: #347fb5; background: #eaf5fc; }
+.weight-cell > i b { background: #69afd9; }
+.segmented-control { background: #eef5fa; }
+.segmented-control button.selected { color: #347fb5; }
+.segmented-control button:hover { color: #347fb5; }
+.return-pill.up { color: #16846f; background: #eaf7f3; }
+.source-badge { color: #4c7592; background: #edf6fb; }
+.asset-type { color: #397eae; background: #eaf5fc; }
+.correlation-bar > i b { background: #68aada; }
+.search-box:focus-within, .search-row select:focus, .comparison-block select:focus, .backtest-controls select:focus {
+  border-color: #83b9dc;
+  outline: 3px solid #e5f3fc;
+}
+.search-box input { font-size: 13px; }
+.chart-data-note, .chart-source-note {
+  margin: 12px 0 -5px;
+  padding: 9px 11px;
+  border: 1px solid #d5eaf7;
+  border-radius: 7px;
+  color: #4e718a;
+  background: #f0f8fd;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.page-loading-panel {
+  width: min(660px, calc(100% - 48px));
+  margin: auto;
+  padding: 25px;
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid #d5eaf7;
+  border-radius: 16px;
+  background: linear-gradient(130deg, #fff 20%, #f0f8fd);
+  box-shadow: 0 14px 40px #4c91ba12;
+}
+.loading-icon, .chart-loading-icon {
+  display: grid;
+  place-items: center;
+  color: #438dca;
+  background: #e5f3fc;
+}
+.loading-icon { width: 46px; height: 46px; border-radius: 14px; }
+.loading-copy { display: grid; gap: 5px; }
+.loading-copy strong { color: #29455c; font-size: 16px; }
+.loading-copy span { color: #6b8498; font-size: 13px; line-height: 1.5; }
+.loading-skeletons { grid-column: 2; display: flex; gap: 7px; }
+.loading-skeletons i, .chart-skeleton i {
+  display: block;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #e6f2fa 25%, #f4f9fc 50%, #e6f2fa 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.loading-skeletons i { height: 7px; flex: 1; }
+.page-loading-panel > .loader { grid-column: 3; grid-row: 1 / span 2; width: 25px; height: 25px; border-color: #d8edf9; border-top-color: #4a98d1; }
+.load-error { max-width: 430px; display: grid; justify-items: center; gap: 12px; padding: 32px; border: 1px solid #d5eaf7; border-radius: 14px; color: #4d86ad; background: #fff; text-align: center; }
+.load-error strong { color: #29455c; font-size: 17px; }
+.load-error span { color: #6b8498; font-size: 13px; line-height: 1.5; }
+.loading-state { padding: 28px; }
+.chart-loading {
+  width: 100%;
+  height: 100%;
+  min-height: 145px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  border: 1px solid #e1eff8;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #f5fbff, #fff);
+  text-align: center;
+}
+.chart-loading-icon { width: 36px; height: 36px; border-radius: 11px; }
+.chart-loading > strong { color: #3a617d; font-size: 13px; }
+.chart-loading > span { max-width: 85%; color: #7790a3; font-size: 11px; line-height: 1.4; }
+.chart-skeleton {
+  position: absolute;
+  inset: auto 12% 17px;
+  height: 30%;
+  display: flex;
+  align-items: end;
+  gap: 7px;
+  opacity: .8;
+}
+.chart-skeleton i { flex: 1; height: 40%; }
+.chart-skeleton i:nth-child(2n) { height: 70%; }
+.chart-skeleton i:nth-child(3n) { height: 90%; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.chart-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 7px 2px 2px;
+  color: #48677f;
+  font-size: 12px;
+}
+.chart-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.chart-legend > span > i { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; }
+.chart-legend small { color: #7890a3; font-size: 11px; }
+.allocation-legend strong small { color: #8294a2; font-size: 10px; font-weight: 400; }
+.allocation-legend > div { font-size: 12px; }
+.allocation-legend strong { color: #35556e; }
+.market-results { max-height: 560px; }
+.market-main { background: #fff; }
+.market-result:hover, .market-result.chosen { background: #eef7fd; }
+.error-banner { border-color: #cde4f2; color: #386e91; background: #eff8fd; }
+.error-banner button { color: #386e91; }
+
+/* Increase the smallest supporting text throughout tables, controls and navigation. */
+.workspace-label, .nav-label { font-size: 11px; }
+.brand small { font-size: 9px; }
+.workspace-switch, .profile { font-size: 12px; }
+.workspace-switch small, .profile small, .nav-count { font-size: 11px; }
+.nav-item { font-size: 14px; }
+.assistant-card strong, .assistant-card button { font-size: 13px; }
+.assistant-card p { font-size: 12px; }
+.breadcrumb, .market-status { font-size: 13px; }
+.eyebrow { font-size: 11px; }
+.page-title p { font-size: 13px; }
+.button, .text-button { font-size: 12px; }
+.demo-notice { font-size: 12px; }
+.metric-top { font-size: 12px; }
+.metric-foot { font-size: 11px; }
+.panel-heading h2, .report-card h2, .report-info h2 { font-size: 15px; }
+.panel-heading p { font-size: 12px; }
+.segmented-control button { font-size: 11px; }
+.chart-summary > span { font-size: 12px; }
+.chart-summary small { font-size: 11px; }
+.donut-label span { font-size: 11px; }
+th { font-size: 10px; }
+td { font-size: 11px; }
+.asset-cell > span:last-child strong { font-size: 12px; }
+.asset-cell small { font-size: 10px; }
+.ticker-icon { font-size: 12px; }
+.return-pill { font-size: 10px; }
+.app-footer { font-size: 10px; }
+.market-name strong { font-size: 12px; }
+.market-name small { font-size: 10px; }
+.market-price, .market-price small { font-size: 11px; }
+.asset-type, .source-badge { font-size: 10px; }
+.comparison-block select, .search-row select, .backtest-controls select { font-size: 11px; }
+.correlation-row { font-size: 12px; }
+.correlation-row b, .correlation-row > strong { font-size: 11px; }
+.correlation-row.correlation-head { font-size: 10px; }
+.correlation-bar { font-size: 11px; }
+.field-label { font-size: 12px; }
+.range-limits { font-size: 10px; }
+.simulator-disclaimer, .error-text { font-size: 11px; }
+.projection-value > span { font-size: 12px; }
+.projection-value > small { font-size: 12px; }
+.backtest-controls label, .backtest-summary { font-size: 11px; }
+.report-card p, .report-info p { font-size: 12px; }
+.report-card .eyebrow { font-size: 10px; }
+.report-updated { font-size: 10px; }
+.watchlist-chips button { font-size: 11px; }
+.muted { font-size: 12px; }
+.source-key {
+  display: grid;
+  gap: 4px;
+  margin: 11px 5px 13px;
+  padding: 10px;
+  border-left: 3px solid #8bc4e5;
+  border-radius: 0 7px 7px 0;
+  color: #607f96;
+  background: #f0f8fd;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.source-key strong { color: #3d6784; font-size: 12px; }
+
+.correlation-panel .panel-heading h2 { font-size: 18px; }
+.correlation-panel .panel-heading p { font-size: 14px; }
+.correlation-row { min-height: 54px; font-size: 14px; }
+.correlation-row b, .correlation-row > strong { font-size: 14px; }
+.correlation-row.correlation-head { min-height: 38px; font-size: 12px; }
+.correlation-bar { gap: 12px; font-size: 13px; }
+.correlation-bar > i { width: 64px; height: 7px; }
+.source-badge { font-size: 12px; }
+
+@media (max-width: 760px) {
+  .page-loading-panel { width: calc(100% - 32px); margin: auto 16px; padding: 20px; }
+}
+@media (max-width: 480px) {
+  .correlation-row { grid-template-columns: 88px minmax(0, 1fr) 42px; gap: 6px; font-size: 12px; }
+  .correlation-row b, .correlation-row > strong { font-size: 12px; }
+  .correlation-row.correlation-head { font-size: 9px; letter-spacing: 0; }
+  .correlation-bar { gap: 5px; font-size: 10px; }
+  .correlation-bar > i { width: 25px; height: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+
+/* Keep supporting text comfortably readable, not just the main headings. */
+.brand small { font-size: 11px; }
+.workspace-label, .nav-label { font-size: 13px; }
+.workspace-switch, .profile { font-size: 14px; }
+.workspace-switch small, .profile small, .nav-count { font-size: 12px; }
+.nav-item { font-size: 15px; }
+.assistant-card strong { font-size: 14px; }
+.assistant-card p { font-size: 13px; }
+.assistant-card button { font-size: 14px; }
+.breadcrumb { font-size: 14px; }
+.market-status { font-size: 13px; }
+.eyebrow { font-size: 12px; }
+.page-title p { font-size: 14px; }
+.button, .text-button { font-size: 14px; }
+.demo-notice { font-size: 14px; }
+.metric-top { font-size: 14px; }
+.metric-foot { font-size: 13px; }
+.panel-heading h2, .report-card h2, .report-info h2 { font-size: 17px; }
+.panel-heading p { font-size: 14px; }
+.segmented-control button { font-size: 12px; }
+.chart-summary > span { font-size: 14px; }
+.chart-summary small { font-size: 13px; }
+.donut-label span { font-size: 13px; }
+.allocation-legend > div { font-size: 14px; }
+.allocation-legend strong small { font-size: 12px; }
+th { font-size: 12px; }
+td { font-size: 13px; }
+.asset-cell > span:last-child strong { font-size: 13px; }
+.asset-cell small { font-size: 11px; }
+.return-pill { font-size: 12px; }
+.app-footer { font-size: 12px; }
+.chart-legend { font-size: 14px; }
+.chart-legend small { font-size: 13px; }
+.chart-data-note, .chart-source-note { font-size: 13px; }
+.source-key { font-size: 13px; }
+.source-key strong { font-size: 15px; }
+.search-box input { font-size: 14px; }
+.market-name strong { font-size: 14px; }
+.market-name small { font-size: 12px; }
+.market-price, .market-price small { font-size: 13px; }
+.asset-type, .source-badge { font-size: 12px; }
+.comparison-block select, .search-row select, .backtest-controls select { font-size: 13px; }
+.correlation-row { font-size: 14px; }
+.correlation-row b, .correlation-row > strong { font-size: 14px; }
+.correlation-row.correlation-head { font-size: 12px; }
+.correlation-bar { font-size: 13px; }
+.field-label { font-size: 14px; }
+.range-limits { font-size: 12px; }
+.simulator-disclaimer, .error-text { font-size: 13px; }
+.projection-value > span, .projection-value > small { font-size: 14px; }
+.backtest-controls label, .backtest-summary { font-size: 13px; }
+.backtest-summary b { font-size: 15px; }
+.report-card p, .report-info p { font-size: 14px; }
+.report-card .eyebrow { font-size: 12px; }
+.report-updated { font-size: 12px; }
+.watchlist-chips button, .muted { font-size: 13px; }
+.chart-loading > strong { font-size: 15px; }
+.chart-loading > span { font-size: 13px; }
+.loading-copy strong { font-size: 17px; }
+.loading-copy span { font-size: 14px; }
+.correlation-panel .panel-heading h2 { font-size: 19px; }
+.correlation-panel .panel-heading p { font-size: 15px; }
+.correlation-row { min-height: 58px; }
+.correlation-row.correlation-head { min-height: 40px; }
+.correlation-bar { font-size: 14px; }
+.source-badge { font-size: 13px; }
+.projection-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid #e3edf4;
+}
+.projection-stats > div { display: flex; flex-direction: column; gap: 5px; }
+.projection-stats span { color: #627f95; font-size: 13px; }
+.projection-stats strong { color: #29455c; font-size: 17px; }
+
+@media (max-width: 480px) {
+  .page-title p, .panel-heading p { font-size: 13px; }
+  .workspace-switch, .nav-item { font-size: 14px; }
+  .correlation-row { font-size: 13px; }
+  .correlation-row b, .correlation-row > strong { font-size: 13px; }
+  .correlation-row.correlation-head { font-size: 10px; }
+  .correlation-bar { font-size: 11px; }
+  .source-key { font-size: 12px; }
+  .projection-stats { gap: 8px; }
+  .projection-stats span { font-size: 12px; }
+  .projection-stats strong { font-size: 15px; }
 }

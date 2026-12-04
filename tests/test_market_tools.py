@@ -51,3 +51,25 @@ def test_symbol_search_accepts_a_direct_ticker():
     assert len(result) == 1
     assert result[0]["symbol"] == "TSLA"
     assert result[0]["price"] == 0
+
+
+def test_quote_search_uses_prices_from_the_selected_provider(monkeypatch):
+    monkeypatch.setattr(market_data, "histories", lambda symbols, source, months: {
+        symbol: {
+            "symbol": symbol,
+            "source": "Stooq",
+            "is_demo": False,
+            "prices": [
+                {"date": "2025-01-01", "close": 100},
+                {"date": "2025-01-02", "close": 103},
+            ],
+        }
+        for symbol in symbols
+    })
+
+    result = market_data.quote_search_results("AAPL", "stooq")
+
+    assert result[0]["price"] == 103
+    assert result[0]["change_pct"] == 3
+    assert result[0]["source"] == "Stooq"
+    assert result[0]["is_demo"] is False

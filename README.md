@@ -2,7 +2,7 @@
 
 A full-stack investment research starter: React + TypeScript frontend, FastAPI backend, and MongoDB-backed watchlists. It includes a portfolio dashboard, market explorer, risk metrics, an investment simulator, and downloadable reports.
 
-> **Not investment advice.** Prices and portfolio holdings shown without configured data sources are illustrative demo data. This project is an educational starter, not a trading system.
+> **Not investment advice.** The included holdings, share counts, cost basis, and risk metrics are examples. Prices use the configured source (Yahoo Finance by default), with illustrative fallback data clearly labeled when a provider is unavailable. This project is an educational starter, not a trading system.
 
 ## Run locally
 
@@ -34,9 +34,11 @@ Run `docker compose up -d mongo` to persist watchlists in MongoDB. Without `MONG
 
 ## Market data sources
 
-The Market Explorer offers Yahoo Finance, Stooq, and Alpha Vantage historical-price sources. Yahoo Finance and Stooq are optional public/community endpoints; Alpha Vantage requires `ALPHA_VANTAGE_API_KEY`. If a source is unavailable or unconfigured, the API reports the issue and serves clearly labeled illustrative history so the UI remains usable. FRED is exposed for economic series through `/api/market/economic/{series_id}` and requires `FRED_API_KEY`.
+The default `MARKET_DATA_SOURCE=yahoo` connects dashboard valuations, portfolio history, search quotes, and the Market Explorer to Yahoo Finance through the community `yfinance` library; no API key is required. Set `MARKET_DATA_SOURCE=stooq` or `MARKET_DATA_SOURCE=alpha_vantage` to use another price source. Alpha Vantage requires `ALPHA_VANTAGE_API_KEY`; Yahoo Finance and Stooq may delay, change, or limit access. If a provider is unavailable, the UI labels any illustrative fallback. FRED is for macroeconomic series (not stock quotes), exposed through `/api/market/economic/{series_id}` and requires `FRED_API_KEY`.
 
-Set credentials in `.env`;
+The starter portfolio still uses example holdings, share counts, and cost basis. Provider prices update their displayed valuation, but do not represent your actual account or investment return. Add your own holdings before relying on portfolio totals.
+
+Set credentials in `.env`; never commit real keys.
 
 ## Included features
 

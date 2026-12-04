@@ -23,14 +23,23 @@ export type Portfolio = {
   performance: { period: string; return_pct: number }[];
   history_by_period: Record<string, { date: string; value: number }[]>;
   is_demo: boolean;
+  holdings_are_demo: boolean;
+  prices_are_demo: boolean;
+  history_is_demo: boolean;
+  price_source: string;
+  price_as_of: string | null;
+  source_errors: { symbol: string; message: string | undefined }[];
 };
 
 export type MarketSymbol = {
   symbol: string;
   name: string;
   type: string;
-  price: number;
+  price: number | null;
   change_pct: number;
+  source: string;
+  is_demo: boolean;
+  source_error?: string;
 };
 
 export type PriceHistory = {

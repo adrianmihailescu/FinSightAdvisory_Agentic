@@ -5,7 +5,28 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_portfolio_and_health_endpoints():
+def test_portfolio_and_health_endpoints(monkeypatch):
+    from app.services.financial_calculations import portfolio_summary
+
+    sample = portfolio_summary([{
+        "symbol": "ABC",
+        "name": "Example",
+        "quantity": 2,
+        "average_cost": 10,
+        "price": 12,
+        "change": 1,
+    }])
+    sample.update({
+        "is_demo": True,
+        "holdings_are_demo": True,
+        "prices_are_demo": False,
+        "history_is_demo": False,
+        "price_source": "Yahoo Finance prices",
+        "price_as_of": "2025-01-02",
+        "source_errors": [],
+        "history_by_period": {"1D": [], "1M": [], "1Y": []},
+    })
+    monkeypatch.setattr("app.main.get_portfolio", lambda: sample)
     assert client.get("/api/health").json()["status"] == "ok"
     response = client.get("/api/portfolio")
     assert response.status_code == 200
@@ -49,7 +70,18 @@ def test_backtest_endpoint_uses_requested_symbol(monkeypatch):
     assert response.json()["symbol"] == "AAPL"
 
 
-def test_report_downloads_return_csv_and_pdf():
+def test_report_downloads_return_csv_and_pdf(monkeypatch):
+    from app.services.financial_calculations import portfolio_summary
+
+    sample = portfolio_summary([{
+        "symbol": "ABC",
+        "name": "Example",
+        "quantity": 2,
+        "average_cost": 10,
+        "price": 12,
+        "change": 1,
+    }])
+    monkeypatch.setattr("app.main.get_portfolio", lambda: sample)
     csv_response = client.get("/api/reports/portfolio.csv")
     pdf_response = client.get("/api/reports/portfolio.pdf")
     assert csv_response.status_code == 200

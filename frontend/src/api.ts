@@ -17,7 +17,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   portfolio: () => request<Portfolio>("/api/portfolio"),
   analytics: () => request<Analytics>("/api/analytics"),
-  search: (query: string) => request<MarketSymbol[]>(`/api/market/search?q=${encodeURIComponent(query)}`),
+  search: (query: string, source: string) => request<MarketSymbol[]>(`/api/market/search?q=${encodeURIComponent(query)}&source=${source}`),
   history: (symbol: string, source: string) =>
     request<PriceHistory>(`/api/market/${encodeURIComponent(symbol)}/history?source=${source}&months=12`),
   compare: (symbols: string[], source: string) =>

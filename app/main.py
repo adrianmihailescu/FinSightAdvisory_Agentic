@@ -5,8 +5,8 @@ from fastapi.responses import PlainTextResponse, Response
 from app.agents.supervisor import answer_financial_request
 from app.api.schemas import BacktestRequest, ChatRequest, SimulationRequest, WatchlistUpdate
 from app.database.watchlists import get_watchlist, update_watchlist
-from app.tools.market_data import backtest, compare_history, history, search_symbols, fred_series
-from app.tools.portfolio_tools import get_demo_portfolio
+from app.tools.market_data import backtest, compare_history, history, quote_search_results, fred_series
+from app.tools.portfolio_tools import get_portfolio
 from app.tools.risk_tools import analyze_portfolio_risk
 from app.tools.simulation_tools import simulate_investment
 from app.services.report_service import portfolio_csv, portfolio_pdf
@@ -28,7 +28,7 @@ def health() -> dict:
 
 @app.get("/api/portfolio")
 def portfolio() -> dict:
-    return get_demo_portfolio()
+    return get_portfolio()
 
 
 @app.get("/api/analytics")
@@ -37,8 +37,11 @@ def analytics() -> dict:
 
 
 @app.get("/api/market/search")
-def market_search(q: str = Query(default="", max_length=80)) -> list[dict]:
-    return search_symbols(q)
+def market_search(
+    q: str = Query(default="", max_length=80),
+    source: str = "yahoo",
+) -> list[dict]:
+    return quote_search_results(q, source)
 
 
 @app.get("/api/market/{symbol}/history")
@@ -100,12 +103,12 @@ def historical_backtest(payload: BacktestRequest) -> dict:
 
 @app.get("/api/reports/portfolio.csv", response_class=PlainTextResponse)
 def portfolio_report_csv() -> PlainTextResponse:
-    return PlainTextResponse(portfolio_csv(get_demo_portfolio()), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=portfolio-report.csv"})
+    return PlainTextResponse(portfolio_csv(get_portfolio()), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=portfolio-report.csv"})
 
 
 @app.get("/api/reports/portfolio.pdf")
 def portfolio_report_pdf() -> Response:
-    return Response(portfolio_pdf(get_demo_portfolio()), media_type="application/pdf", headers={"Content-Disposition": "attachment; filename=portfolio-report.pdf"})
+    return Response(portfolio_pdf(get_portfolio()), media_type="application/pdf", headers={"Content-Disposition": "attachment; filename=portfolio-report.pdf"})
 
 
 @app.post("/api/chat")
